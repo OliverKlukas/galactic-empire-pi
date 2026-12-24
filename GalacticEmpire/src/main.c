@@ -349,7 +349,6 @@ unsigned char game() {
     updateYear();
     do {
         generateGalaxy();
-        createWorldCharacters();
         clearMap();
         clearTable();
         updateTable();

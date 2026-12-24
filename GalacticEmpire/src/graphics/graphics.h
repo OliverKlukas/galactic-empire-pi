@@ -12,7 +12,6 @@
 #define CHAR_STAR 0x85
 #define CHAR_EXPLOSION 0x87
 #define CHAR_BLOCK 0x88
-#define CHAR_WORLD 0xB0
 
 // Map settings.
 #define MAP_SIZE 20
@@ -45,11 +44,6 @@ void initCharset();
  * Switches back to the characters of the C64.
  */
 void resetCharset();
-
-/**
- * Draws the characters of all worlds in the galaxy.
- */
-void createWorldCharacters();
 
 /**
  * Places a character directly on screen.

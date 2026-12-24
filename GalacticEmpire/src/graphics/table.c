@@ -49,7 +49,7 @@ void updateTable() {
         y = TABLE_Y + (i < 20 ? i : i - 20);
         color = playerColors[owner];
         cclearxy(x, y, 8);
-        placeChar(x, y, i < 20 ? i + 1 : i + 45, color);
+        placeChar(x, y, worldCharacter(i), color);
         if (current->special) {
             placeChar(x + 1, y, CHAR_SPECIAL + current->special, color);
         }

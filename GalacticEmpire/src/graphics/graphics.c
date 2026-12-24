@@ -14,7 +14,7 @@
 
 // Globally used color Palettes.
 const unsigned char startTextColor = COLOR_WHITE;
-const unsigned char startBackgroundColor = COLOR_GREEN;
+const unsigned char startBackgroundColor = COLOR_BLUE;
 const unsigned char textColor = COLOR_BLACK;
 const unsigned char backgroundColor = COLOR_WHITE;
 const unsigned char titleColor = COLOR_BLUE;
@@ -115,25 +115,6 @@ void resetCharset() {
     POKE(0xD018, previousMemory);
     POKE(0x0288, 0x04);
     clrscr();
-}
-
-/**
- * Draws the characters of all worlds in the galaxy.
- *
- * <p>Normal worlds are letters, special worlds are blocks with the letter cut out.
- */
-void createWorldCharacters() {
-    unsigned char i, j;
-    unsigned char letter[8];
-    unsigned char *target = CHARSET + CHAR_WORLD * 8;
-
-    for (i = 0; i < numWorlds; i++) {
-        copyOriginal(letter, i < 20 ? i + 1 : i + 45, 8);
-        for (j = 0; j < 8; j++) {
-            *target = galaxy[i].special ? ~letter[j] : letter[j];
-            target++;
-        }
-    }
 }
 
 /**

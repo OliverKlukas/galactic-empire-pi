@@ -7,6 +7,11 @@
 unsigned char visibleOwner(unsigned char index);
 
 /**
+ * Returns the letter of a world as screen code.
+ */
+unsigned char worldCharacter(unsigned char index);
+
+/**
  * Updates the map with the current galaxy state.
  */
 void updateMap();

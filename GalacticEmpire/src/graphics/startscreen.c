@@ -20,9 +20,10 @@
 void startScreen() {
     bgcolor(startBackgroundColor);
     clrscr();
-    placeStars(90, COLOR_LIGHTGREEN);
+    placeStars(90, COLOR_LIGHTBLUE);
     placeLargeText(4, 4, "GALACTIC", startTextColor);
     placeLargeText(8, 9, "EMPIRE", startTextColor);
+    textcolor(startTextColor);
 
     cputsxy(13, 15, "klukas edition");
     cputsxy(15, 21, "press key");
@@ -31,6 +32,7 @@ void startScreen() {
     startMusic(MUSIC_TITLE);
     getKey();
     bgcolor(backgroundColor);
+    textcolor(textColor);
 }
 
 /**

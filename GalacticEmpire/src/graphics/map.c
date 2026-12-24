@@ -23,12 +23,22 @@ unsigned char visibleOwner(unsigned char index) {
 }
 
 /**
+ * Returns the letter of a world as screen code.
+ *
+ * @param index - Index of the world.
+ * @return - Returns small letters for the first 20 worlds and capital letters for the others.
+ */
+unsigned char worldCharacter(unsigned char index) {
+    return index < 20 ? index + 1 : index + 45;
+}
+
+/**
  * Updates the map with the current galaxy state.
  */
 void updateMap() {
     unsigned char i;
     for (i = 0; i < numWorlds; i++) {
-        placeChar(galaxy[i].x, galaxy[i].y, CHAR_WORLD + i, playerColors[visibleOwner(i)]);
+        placeChar(galaxy[i].x, galaxy[i].y, worldCharacter(i), playerColors[visibleOwner(i)]);
     }
 }
 

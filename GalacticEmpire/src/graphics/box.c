@@ -111,7 +111,7 @@ static void showLegend() {
  * Shows a question to a player.
  */
 static void showPrompt(unsigned char player, char *question) {
-    showText("Admiral ", question, ">         F5: help");
+    showText("Admiral ", question, ">");
     gotoxy(TEXT_X + 8, TEXT_Y);
     textcolor(playerColors[player]);
     cputs(playerNames[player]);
@@ -335,7 +335,7 @@ static unsigned fight(unsigned char index, unsigned char attacker, unsigned dela
         if (delay > 0) {
             printFight(attacker, defender);
             playSound(SOUND_SHOT);
-            placeChar(galaxy[index].x, galaxy[index].y, (rounds & 1) ? CHAR_EXPLOSION : CHAR_WORLD + index,
+            placeChar(galaxy[index].x, galaxy[index].y, (rounds & 1) ? CHAR_EXPLOSION : worldCharacter(index),
                       (rounds & 1) ? COLOR_RED : playerColors[visibleOwner(index)]);
             if (pause(delay)) {
                 delay = 0;
