@@ -4,11 +4,6 @@ Reverse engineered implementation of Galactic Empire for C64. Implemented in C a
 # product at a glance
 ![galactic_empire](docs/gameplay.gif)
 
-![title](docs/title.png)
-![galaxy shapes](docs/shapes.png)
-![map](docs/map.png)
-![battle](docs/battle.png)
-
 
 # technical documentation
 ## project structure
@@ -51,7 +46,7 @@ Reverse engineered implementation of Galactic Empire for C64. Implemented in C a
 │           ├── queue.h
 │           ├── sound.c                   # sound effects and music
 │           └── sound.h
-├── docs                            # screenshots and recording
+├── docs                            # gameplay recording
 └── README.md
 ```
 
