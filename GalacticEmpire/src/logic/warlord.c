@@ -24,7 +24,11 @@
 #define PLAYER_MISSIONS 60
 
 unsigned char warlordsActive = 0;
-static unsigned char awake;
+
+// Worlds that return to the warlords when they are turned on again.
+unsigned char formerOwner[MAX_WORLDS];
+
+static unsigned char numAwake;
 static unsigned char wakeYear;
 
 
@@ -40,73 +44,101 @@ static unsigned char wakeYear;
  */
 void initWarlords(unsigned char active) {
     warlordsActive = active;
-    awake = 0;
-    wakeYear = SLEEP_YEARS;
+    numAwake = 0;
+    wakeYear = active ? SLEEP_YEARS : 0;
+    memset(formerOwner, 0, sizeof(formerOwner));
+}
+
+/**
+ * Hides the worlds of the warlords or gives the unconquered ones back.
+ *
+ * @return - Returns number of worlds and fleets the warlords have.
+ */
+static unsigned switchWorlds() {
+    unsigned i;
+    unsigned count = 0;
+    world *current = galaxy;
+
+    for (i = 0; i < numWorlds; i++, current++) {
+        if (!warlordsActive) {
+            formerOwner[i] = IS_WARLORD(current->owner) ? current->owner : 0;
+            if (formerOwner[i]) {
+                current->owner = 0;
+            }
+        } else if (formerOwner[i]) {
+            current->owner = formerOwner[i];
+            count++;
+        }
+    }
+    for (i = 0; i < numMissions; i++) {
+        count += IS_WARLORD(missions[i].player);
+    }
+    return count;
 }
 
 /**
  * Turns all warlords on or off.
  *
- * <p>Their worlds become neutral and their fleets leave when they are turned off.
+ * <p>Their worlds are neutral and their fleets do not arrive while they are turned off.
  */
 void toggleWarlords() {
-    unsigned i;
-    unsigned remaining = 0;
+    unsigned count;
 
     if (numWarlords == 0) {
         showMessage("There are no", "warlords in this", "game!", SOUND_ERROR);
         return;
     }
     warlordsActive = !warlordsActive;
-    awake = 0;
-    if (warlordsActive) {
-        wakeYear = year + SLEEP_YEARS;
-    } else {
-        for (i = 0; i < numWorlds; i++) {
-            if (IS_WARLORD(galaxy[i].owner)) {
-                galaxy[i].owner = 0;
-                galaxy[i].known = 0;
-            }
+    count = switchWorlds();
+    if (warlordsActive && count == 0) {
+        // Nothing is left of them, so they start again.
+        numAwake = 0;
+        if (wakeYear <= year) {
+            wakeYear = year + SLEEP_YEARS;
         }
-        for (i = 0; i < numMissions; i++) {
-            if (!IS_WARLORD(missions[i].player)) {
-                missions[remaining] = missions[i];
-                remaining++;
-            }
-        }
-        numMissions = remaining;
     }
     updateYear();
     updateTable();
     updateMap();
-    if (warlordsActive) {
-        showMessage("Warlords are on!", "They wake up in", "5 years...", SOUND_REVEAL);
+    if (!warlordsActive) {
+        showMessage("Warlords are off!", "F1 turns them", "on again.", SOUND_ALERT);
+    } else if (count > 0) {
+        showMessage("Warlords are on!", "They are back", "in the galaxy...", SOUND_REVEAL);
     } else {
-        showMessage("Warlords are off!", "Their worlds are", "neutral now.", SOUND_ALERT);
+        showMessage("Warlords are on!", "They are still", "asleep...", SOUND_REVEAL);
     }
 }
 
 /**
- * Returns 1 if the warlords are turned on but still asleep.
+ * Checks if there are warlords that still wait for a world.
+ *
+ * @return - Returns 1 if some are turned on, asleep and have a free world left.
  */
 unsigned char warlordsAsleep() {
-    return warlordsActive && !awake;
+    unsigned char i;
+    if (warlordsActive && numAwake < numWarlords) {
+        for (i = 0; i < numWorlds; i++) {
+            if (galaxy[i].owner == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /**
  * Lets the warlords appear when their time has come.
  *
- * <p>Each one takes the neutral world that is farthest away from all empires.
+ * <p>Each one takes the neutral world that is farthest away from all empires or waits until one is free.
  */
 void wakeWarlords() {
-    unsigned char i, j, k, distance, nearest, farthest;
+    unsigned char i, j, distance, nearest, farthest;
     unsigned char home = 0;
 
-    if (!warlordsAsleep() || year < wakeYear) {
+    if (year < wakeYear || !warlordsAsleep()) {
         return;
     }
-    awake = 1;
-    for (k = 0; k < numWarlords; k++) {
+    while (numAwake < numWarlords) {
         farthest = 0;
         for (i = 0; i < numWorlds; i++) {
             if (galaxy[i].owner != 0) {
@@ -129,11 +161,12 @@ void wakeWarlords() {
         if (farthest == 0) {
             break;
         }
-        galaxy[home].owner = FIRST_WARLORD + k;
+        galaxy[home].owner = FIRST_WARLORD + numAwake;
         galaxy[home].ships += WARLORD_SHIPS;
         if (galaxy[home].prod < WARLORD_PRODUCTION) {
             galaxy[home].prod = WARLORD_PRODUCTION;
         }
+        numAwake++;
     }
     showMessage("Somewhere in the", "dark, warlords", "are waking up...", SOUND_REVEAL);
 }
@@ -214,7 +247,7 @@ void playWarlords() {
     unsigned j;
     unsigned char targeted[MAX_WORLDS];
 
-    if (!awake || !warlordsActive) {
+    if (!warlordsActive) {
         return;
     }
     for (owner = FIRST_WARLORD; owner < FIRST_WARLORD + numWarlords; owner++) {

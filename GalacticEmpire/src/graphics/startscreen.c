@@ -75,8 +75,7 @@ void showRules() {
           "  Pr   ships it builds per year\r\n"
           "  Shp  ships waiting there\r\n\r\n"
           "Neutral worlds hide their numbers. Send\r\n"
-          "a single ship to find out how strong\r\n"
-          "they are.\r\n\r\n"
+          "ships to find out how strong they are.\r\n\r\n"
           "If you lose all worlds and fleets, you\r\n"
           "are out. The game ends early when only\r\n"
           "one empire is left.");
@@ -108,11 +107,11 @@ void showRules() {
     }
     cputsxy(4, 2, "Factory: builds far more ships.");
     cputsxy(4, 4, "Fortress: is easier to defend.");
-    cputsxy(4, 6, "Wormhole: fleets from and to it");
+    cputsxy(4, 6, "Wormhole: fleets that start there");
     cputsxy(4, 7, "fly twice as fast.");
     gotoxy(0, 10);
     cputs("With special events turned on, storms\r\n"
-          "delay fleets, wormholes speed them up,\r\n"
+          "delay fleets, shortcuts speed them up,\r\n"
           "crews desert or join you. Worlds can\r\n"
           "boom, fall sick or rebel, and pirates\r\n"
           "may raid you.\r\n\r\n"
@@ -134,7 +133,8 @@ void showRules() {
           "they can win the game!\r\n\r\n"
           "  F1  warlords on or off, in your turn\r\n"
           "  F3  sound on or off\r\n\r\n"
-          "When they are turned off, their worlds\r\n"
-          "become neutral and their fleets leave.");
+          "While they are off, their worlds are\r\n"
+          "neutral. Turn them on again and they\r\n"
+          "get back what nobody has conquered.");
     finishPage();
 }

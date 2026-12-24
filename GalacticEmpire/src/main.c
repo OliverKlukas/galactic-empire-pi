@@ -127,18 +127,20 @@ void initGameInputs() {
 /**
  * Calculates the years a fleet needs between two worlds.
  *
- * @param worldA - Index of first world.
- * @param worldB - Index of second world.
+ * <p>Only fleets that start at a wormhole are faster.
+ *
+ * @param origin - Index of the origin.
+ * @param dest - Index of the destination.
  * @return - Returns at least one year.
  */
-unsigned calcTravelTime(unsigned worldA, unsigned worldB) {
+unsigned calcTravelTime(unsigned origin, unsigned dest) {
     unsigned spaceShipSpeed = 2;
     unsigned travelTime;
 
-    if (galaxy[worldA].special == WORMHOLE || galaxy[worldB].special == WORMHOLE) {
+    if (galaxy[origin].special == WORMHOLE) {
         spaceShipSpeed = 4;
     }
-    travelTime = calcDistance(worldA, worldB) / spaceShipSpeed;
+    travelTime = calcDistance(origin, dest) / spaceShipSpeed;
     return travelTime < 1 ? 1 : travelTime;
 }
 
@@ -191,7 +193,7 @@ unsigned char isDecided() {
     unsigned char numHumans = 0;
     unsigned char numEmpires = 0;
 
-    for (i = 1; i < NUM_OWNERS; i++) {
+    for (i = 1; i < (warlordsActive ? NUM_OWNERS : FIRST_WARLORD); i++) {
         if (isAlive(i)) {
             numEmpires++;
             numHumans += IS_HUMAN(i);
@@ -274,6 +276,11 @@ void evaluateMissions() {
         player = missions[i].player;
         dest = missions[i].dest;
         nShips = missions[i].ships;
+
+        // Fleets of warlords that are turned off are lost.
+        if (IS_WARLORD(player) && !warlordsActive) {
+            continue;
+        }
 
         // Let supernova occur randomly.
         if (events) {

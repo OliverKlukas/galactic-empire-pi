@@ -395,6 +395,7 @@ void simulateFight(unsigned char index, unsigned char attacker, unsigned numShip
     if (attackerShips > 0) {
         target->owner = attacker;
         target->ships = attackerShips;
+        formerOwner[index] = 0;
         target->known = IS_WARLORD(attacker) && (IS_HUMAN(defender) || wasKnown);
     } else {
         target->ships = defenderShips;

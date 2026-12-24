@@ -50,7 +50,7 @@ extern unsigned numMissions;
 /**
  * Calculates the years a fleet needs between two worlds.
  */
-unsigned calcTravelTime(unsigned worldA, unsigned worldB);
+unsigned calcTravelTime(unsigned origin, unsigned dest);
 
 /**
  * Sends a fleet and removes its ships from the origin.

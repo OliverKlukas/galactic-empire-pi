@@ -2,6 +2,7 @@
 #define GALACTIC_EMPIRE_PI_WARLORD_H
 
 extern unsigned char warlordsActive;
+extern unsigned char formerOwner[];
 
 /**
  * Sets the warlords up for a new game.
@@ -14,7 +15,7 @@ void initWarlords(unsigned char active);
 void toggleWarlords();
 
 /**
- * Returns 1 if the warlords are turned on but still asleep.
+ * Checks if there are warlords that still wait for a world.
  */
 unsigned char warlordsAsleep();
 
