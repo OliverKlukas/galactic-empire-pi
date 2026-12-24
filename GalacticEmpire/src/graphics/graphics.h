@@ -29,8 +29,11 @@
 #define YEAR_Y 24
 
 // Globally used color Palettes.
+extern const unsigned char startTextColor;
+extern const unsigned char startBackgroundColor;
 extern const unsigned char textColor;
 extern const unsigned char backgroundColor;
+extern const unsigned char titleColor;
 extern const unsigned char playerColors[9];
 
 /**
@@ -66,7 +69,7 @@ void placeLargeText(unsigned char x, unsigned char y, char *text, unsigned char 
 /**
  * Fills the whole screen with stars.
  */
-void placeStars(unsigned char number);
+void placeStars(unsigned char number, unsigned char color);
 
 /**
  * Initializes the standard game graphics.

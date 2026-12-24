@@ -18,19 +18,19 @@
  *
  */
 void startScreen() {
+    bgcolor(startBackgroundColor);
     clrscr();
-    placeStars(90);
-    placeLargeText(4, 4, "GALACTIC", COLOR_YELLOW);
-    placeLargeText(8, 9, "EMPIRE", COLOR_LIGHTBLUE);
+    placeStars(90, COLOR_LIGHTGREEN);
+    placeLargeText(4, 4, "GALACTIC", startTextColor);
+    placeLargeText(8, 9, "EMPIRE", startTextColor);
 
-    textcolor(COLOR_WHITE);
     cputsxy(13, 15, "klukas edition");
-    textcolor(textColor);
     cputsxy(15, 21, "press key");
     cputsxy(9, 23, "F3: sound on or off");
 
     startMusic(MUSIC_TITLE);
     getKey();
+    bgcolor(backgroundColor);
 }
 
 /**
@@ -38,7 +38,7 @@ void startScreen() {
  */
 static void startPage(char *title) {
     clrscr();
-    textcolor(COLOR_YELLOW);
+    textcolor(titleColor);
     cputs(title);
     textcolor(textColor);
     gotoxy(0, 2);
@@ -51,7 +51,7 @@ static void startPage(char *title) {
  */
 static unsigned char finishPage() {
     char key;
-    textcolor(COLOR_YELLOW);
+    textcolor(titleColor);
     cputsxy(0, 24, "any key: next page     s: skip rules");
     textcolor(textColor);
     key = getKey();
@@ -103,7 +103,7 @@ void showRules() {
 
     startPage("RULES 3/4: SPECIAL WORLDS AND EVENTS");
     for (i = FACTORY; i <= WORMHOLE; i++) {
-        placeChar(1, i * 2, CHAR_SPECIAL + i, COLOR_WHITE);
+        placeChar(1, i * 2, CHAR_SPECIAL + i, textColor);
     }
     cputsxy(4, 2, "Factory: builds far more ships.");
     cputsxy(4, 4, "Fortress: is easier to defend.");

@@ -13,11 +13,14 @@
 
 
 // Globally used color Palettes.
-const unsigned char textColor = COLOR_GRAY3;
-const unsigned char backgroundColor = COLOR_BLACK;
+const unsigned char startTextColor = COLOR_WHITE;
+const unsigned char startBackgroundColor = COLOR_GREEN;
+const unsigned char textColor = COLOR_BLACK;
+const unsigned char backgroundColor = COLOR_WHITE;
+const unsigned char titleColor = COLOR_BLUE;
 const unsigned char playerColors[9] = {
-        COLOR_GRAY3, COLOR_LIGHTBLUE, COLOR_YELLOW, COLOR_LIGHTGREEN, COLOR_WHITE, COLOR_CYAN,
-        COLOR_LIGHTRED, COLOR_ORANGE, COLOR_PURPLE
+        COLOR_BLACK, COLOR_BLUE, COLOR_PURPLE, COLOR_GREEN, COLOR_RED, COLOR_BROWN,
+        COLOR_LIGHTBLUE, COLOR_ORANGE, COLOR_GRAY2
 };
 
 // Special worlds, empty space, stars and explosion.
@@ -47,14 +50,6 @@ static const unsigned char frameCharacters[11][8] = {
         {0x18, 0x18, 0x18, 0x1F, 0x1F, 0x18, 0x18, 0x18},
         {0x18, 0x18, 0x18, 0xF8, 0xF8, 0x18, 0x18, 0x18},
         {0x18, 0x18, 0x18, 0xFF, 0xFF, 0x18, 0x18, 0x18}
-};
-
-// Outlines of normal worlds, factories, fortresses and wormholes.
-static const unsigned char worldShapes[4][8] = {
-        {0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E},
-        {0xE7, 0xE7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
-        {0xDB, 0xFF, 0xFF, 0x7E, 0x7E, 0xFF, 0xFF, 0xFF},
-        {0x7E, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x7E}
 };
 
 static unsigned char previousMemory;
@@ -125,19 +120,17 @@ void resetCharset() {
 /**
  * Draws the characters of all worlds in the galaxy.
  *
- * <p>The letter is cut out of the world, wormholes are only an outline.
+ * <p>Normal worlds are letters, special worlds are blocks with the letter cut out.
  */
 void createWorldCharacters() {
-    unsigned char i, j, special;
+    unsigned char i, j;
     unsigned char letter[8];
     unsigned char *target = CHARSET + CHAR_WORLD * 8;
 
     for (i = 0; i < numWorlds; i++) {
         copyOriginal(letter, i < 20 ? i + 1 : i + 45, 8);
-        special = galaxy[i].special;
         for (j = 0; j < 8; j++) {
-            *target = special == WORMHOLE ? worldShapes[special][j] | letter[j]
-                                          : worldShapes[special][j] & ~letter[j];
+            *target = galaxy[i].special ? ~letter[j] : letter[j];
             target++;
         }
     }
@@ -213,11 +206,12 @@ void placeLargeText(unsigned char x, unsigned char y, char *text, unsigned char 
  * Fills the whole screen with stars.
  *
  * @param number - Number of stars.
+ * @param color - Color of the stars.
  */
-void placeStars(unsigned char number) {
+void placeStars(unsigned char number, unsigned char color) {
     unsigned char i;
     for (i = 0; i < number; i++) {
-        placeChar(rand() % 40, rand() % 25, CHAR_SPACE + rand() % 3, (i & 1) ? COLOR_GRAY1 : COLOR_GRAY2);
+        placeChar(rand() % 40, rand() % 25, CHAR_SPACE + rand() % 3, color);
     }
 }
 
@@ -240,7 +234,7 @@ static void drawFrame(unsigned char x, unsigned char y, unsigned char width, uns
  */
 void initGameGraphics() {
     bgcolor(backgroundColor);
-    textcolor(COLOR_GRAY1);
+    textcolor(COLOR_GRAY2);
     clrscr();
 
     // Draw map, text box and table.

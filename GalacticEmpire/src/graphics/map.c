@@ -1,4 +1,3 @@
-#include <stdlib.h>
 #include <string.h>
 #include <conio.h>
 #include "graphics.h"
@@ -50,7 +49,7 @@ void showShapes() {
         cputcxy(left + 4, 3, '0' + shape);
         for (y = 5; y < 14; y++) {
             for (x = 0; x < 9; x++) {
-                placeChar(left + x, y, CHAR_SPACE, COLOR_GRAY1);
+                placeChar(left + x, y, CHAR_SPACE, COLOR_GRAY2);
             }
         }
         placeWorlds(shape);
@@ -78,10 +77,7 @@ void clearMap() {
 
     for (i = 1; i < MAP_SIZE - 1; i++) {
         memset(SCREEN + offset, CHAR_SPACE, MAP_SIZE - 2);
-        memset(COLORS + offset, COLOR_GRAY1, MAP_SIZE - 2);
+        memset(COLORS + offset, COLOR_GRAY2, MAP_SIZE - 2);
         offset += 40;
-    }
-    for (i = 0; i < 24; i++) {
-        placeChar(1 + rand() % (MAP_SIZE - 2), 1 + rand() % (MAP_SIZE - 2), CHAR_STAR + (i & 1), COLOR_GRAY1);
     }
 }

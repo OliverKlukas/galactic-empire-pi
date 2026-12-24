@@ -26,7 +26,7 @@ static void startQuestion(char *question) {
  */
 static void warn(char *warning) {
     playSound(SOUND_ERROR);
-    textcolor(COLOR_LIGHTRED);
+    textcolor(COLOR_RED);
     cputsxy(0, 2, warning);
     textcolor(textColor);
     pause(90);

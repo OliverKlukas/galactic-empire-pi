@@ -24,14 +24,14 @@ unsigned char printCeremony(unsigned numEmpires, unsigned *owners, unsigned *gal
     char input;
 
     clrscr();
-    placeStars(60);
+    placeStars(60, COLOR_GRAY3);
     placeLargeText(6, 1, "VICTORY", playerColors[owners[0]]);
     textcolor(playerColors[owners[0]]);
     gotoxy(9, 6);
     cprintf("%s rules the galaxy!", playerNames[owners[0]]);
 
     // Print first rows.
-    textcolor(COLOR_WHITE);
+    textcolor(textColor);
     cputsxy(6, 9, "FINAL STANDINGS:");
     cputsxy(6, 11, "Place  Admiral  Prod  Ships");
 

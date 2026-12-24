@@ -102,7 +102,7 @@ static void showLegend() {
     unsigned char i;
     showText("  Factory: +ships", "  Fortress: safer", "  Wormhole: faster");
     for (i = FACTORY; i <= WORMHOLE; i++) {
-        placeChar(TEXT_X, TEXT_Y + i - 1, CHAR_SPECIAL + i, COLOR_WHITE);
+        placeChar(TEXT_X, TEXT_Y + i - 1, CHAR_SPECIAL + i, textColor);
     }
     getKey();
 }
@@ -336,7 +336,7 @@ static unsigned fight(unsigned char index, unsigned char attacker, unsigned dela
             printFight(attacker, defender);
             playSound(SOUND_SHOT);
             placeChar(galaxy[index].x, galaxy[index].y, (rounds & 1) ? CHAR_EXPLOSION : CHAR_WORLD + index,
-                      (rounds & 1) ? COLOR_YELLOW : playerColors[visibleOwner(index)]);
+                      (rounds & 1) ? COLOR_RED : playerColors[visibleOwner(index)]);
             if (pause(delay)) {
                 delay = 0;
             }

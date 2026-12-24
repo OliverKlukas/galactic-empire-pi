@@ -405,7 +405,7 @@ int main() {
     unsigned char prevBorder, prevTextColor, prevBackgroundColor;
 
     // Set the colors for the start screen.
-    prevBorder = bordercolor(backgroundColor);
+    prevBorder = bordercolor(startBackgroundColor);
     prevBackgroundColor = bgcolor(backgroundColor);
     prevTextColor = textcolor(textColor);
     initCharset();
