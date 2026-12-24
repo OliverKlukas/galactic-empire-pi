@@ -4,6 +4,10 @@ Reverse engineered implementation of Galactic Empire for C64. Implemented in C a
 # product at a glance
 ![galactic_empire](https://user-images.githubusercontent.com/39443615/147767990-e4d528eb-bad2-4c0d-bbca-c972ca7e1685.gif)
 
+![title](docs/title.png)
+![map](docs/map.png)
+![battle](docs/battle.png)
+
 
 # technical documentation
 ## project structure
@@ -24,17 +28,29 @@ Reverse engineered implementation of Galactic Empire for C64. Implemented in C a
 │       │   ├── questions.h       
 │       │   ├── ranking.c                 # award ceremony
 │       │   ├── ranking.h
-│       │   ├── startscreen.c             # start screen
+│       │   ├── startscreen.c             # start screen and rules
 │       │   ├── startscreen.h
 │       │   ├── table.c                   # game table
 │       │   └── table.h
+│       ├── logic
+│       │   ├── events.c                  # random events
+│       │   ├── events.h
+│       │   ├── galaxy.c                  # map generation
+│       │   ├── galaxy.h
+│       │   ├── warlord.c                 # computer opponents
+│       │   └── warlord.h
 │       ├── main.c                      # main game logic
 │       ├── main.h
 │       └── utils
 │           ├── array.c                   # special array operations
 │           ├── array.h
-│           ├── queue.c                   # mission data structure 
-│           └── queue.h
+│           ├── input.c                   # keyboard and pauses
+│           ├── input.h
+│           ├── queue.c                   # former mission table, unused
+│           ├── queue.h
+│           ├── sound.c                   # sound effects and music
+│           └── sound.h
+├── docs                            # screenshots
 └── README.md
 ```
 
@@ -72,4 +88,10 @@ x64dtv GalacticEmpire.c64
 - Supports 1-5 individual players
 - 10-99 years of game time
 - 10-40 distinct worlds in the galaxy
+- galaxy shapes: spiral, clusters, ring, scattered or a surprise
+- special worlds: factory, fortress and wormhole
+- 0-3 pirate warlords that expand and attack, F1 turns them on or off during a turn
+- optional random events such as ion storms, plagues, rebellions, pirate raids and supernovas
+- F3 turns the sound on or off
+- the rules are explained before every game
 - utilize the enter key to navigate
