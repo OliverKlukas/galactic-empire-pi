@@ -2,8 +2,13 @@
 #define GALACTIC_EMPIRE_PI_STARTSCREEN_H
 
 /**
- * Plots the game initialisation screen.
+ * Draws the start screen.
  */
 void startScreen();
+
+/**
+ * Explains the rules of the game.
+ */
+void showRules();
 
 #endif

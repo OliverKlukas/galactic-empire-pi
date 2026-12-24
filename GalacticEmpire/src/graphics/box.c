@@ -1,12 +1,22 @@
-#include <stdio.h>
 #include <stdlib.h>
-#include <cc65.h>
 #include <conio.h>
 #include <ctype.h>
-#include <unistd.h>
 #include "graphics.h"
+#include "map.h"
 #include "../main.h"
+#include "../logic/warlord.h"
+#include "../utils/input.h"
+#include "../utils/sound.h"
 #include "box.h"
+
+#define INPUT_CANCELLED -1
+#define INPUT_WARLORDS -2
+
+static char inputText[6];
+
+// Ships that are left in the current fight.
+static unsigned attackerShips;
+static unsigned defenderShips;
 
 
 /*****************************************************************************/
@@ -18,465 +28,432 @@
  *  Deletes current text in input field.
  */
 void clearTextIOField() {
-    cclearxy(textLine1X, textLine1Y, mapNLinesVertical - 2);
-    cclearxy(textLine2X, textLine2Y, mapNLinesVertical - 2);
+    cclearxy(TEXT_X, TEXT_Y, TEXT_WIDTH);
+    cclearxy(TEXT_X, TEXT_Y + 1, TEXT_WIDTH);
+    cclearxy(TEXT_X, TEXT_Y + 2, TEXT_WIDTH);
+}
+
+/**
+ * Shows up to three lines of text with a maximum of 18 characters.
+ */
+void showText(char *line1, char *line2, char *line3) {
+    clearTextIOField();
+    cputsxy(TEXT_X, TEXT_Y, line1);
+    cputsxy(TEXT_X, TEXT_Y + 1, line2);
+    cputsxy(TEXT_X, TEXT_Y + 2, line3);
+}
+
+/**
+ * Shows a message for some seconds with a sound.
+ */
+void showMessage(char *line1, char *line2, char *line3, unsigned char sound) {
+    showText(line1, line2, line3);
+    playSound(sound);
+    pause(sound == SOUND_ERROR ? 90 : 180);
+    clearTextIOField();
+}
+
+/**
+ * Writes the letter of a world in the color of its known owner.
+ */
+static void putWorld(unsigned char index) {
+    textcolor(playerColors[visibleOwner(index)]);
+    cputc(index < 20 ? 'a' + index : 'A' + index - 20);
+    textcolor(textColor);
+}
+
+/**
+ * Shows a message about a world.
+ *
+ * @param line1 - Text that is followed by the letter of the world.
+ * @param index - Index of the world.
+ * @param line2 - Text in the second line.
+ * @param sound - Sound to play.
+ */
+void showWorldMessage(char *line1, unsigned char index, char *line2, unsigned char sound) {
+    showText("", line2, "");
+    cputsxy(TEXT_X, TEXT_Y, line1);
+    putWorld(index);
+    playSound(sound);
+    pause(180);
+    clearTextIOField();
 }
 
 /**
  * Converts planet letter 'a', 'b' etc to index in galaxy struct 0 1 2.
  *
  * @param planetLetter Char planet letter, e.g. 'a', 'b'
- * @return Returns index in galaxy struct 0 1 2.
+ * @return Returns index in galaxy struct 0 1 2 or -1 if there is no such planet.
  */
 int convertPlanetLetterToNumberIndex(char planetLetter) {
-    if (planetLetter > 85) {
-        return planetLetter - 173;
+    int index = -1;
+    if (planetLetter >= 'a' && planetLetter <= 't') {
+        index = planetLetter - 'a';
+    } else if (planetLetter >= 'A' && planetLetter <= 'T') {
+        index = planetLetter - 'A' + 20;
     }
-    return planetLetter - 65;
+    return index < (int) numWorlds ? index : -1;
 }
 
 /**
- * Handles input of single planet letters.
- *
- *   1. What it should be: enter one character, press enter : returns int which is the index of the entered world in the galaxy struct
- *   2. If more or less than one character, return -1: display wrong input in parent function
- *   3. If space is entered: return -2: to restart the entire input
- *   4. If only enter is pressed: -3 is returned
- *
- * @return Returns index or failure code.
+ * Explains the special worlds until a key is pressed.
  */
-int readSinglePlanetLetter() {
-    char planet;
-    char readChar;
-    unsigned numChars = 0;
+static void showLegend() {
+    unsigned char i;
+    showText("  Factory: +ships", "  Fortress: safer", "  Wormhole: faster");
+    for (i = FACTORY; i <= WORMHOLE; i++) {
+        placeChar(TEXT_X, TEXT_Y + i - 1, CHAR_SPECIAL + i, textColor);
+    }
+    getKey();
+}
 
-    do {
-        readChar = cgetc();
-        switch (readChar) {
-            case CH_ENTER:
-                // Check if three chars have been inputted.
-                if (numChars == 0) {
-                    // invalid input return
-                    return -3;
-                } else {
-                    // return fitting planet
-                    return convertPlanetLetterToNumberIndex(planet);
-                }
-            case ' ':
-                return -2;
-            default:
-                // Check if input is valid
-                if (numChars < 1 && ((readChar >= 'a' && readChar <= 'z') || (readChar >= 'A' && readChar <= 'Z'))) {
-                    planet = readChar;
-                    numChars++;
-                } else {
-                    return -1;
-                }
+/**
+ * Shows a question to a player.
+ */
+static void showPrompt(unsigned char player, char *question) {
+    showText("Admiral ", question, ">");
+    gotoxy(TEXT_X + 8, TEXT_Y);
+    textcolor(playerColors[player]);
+    cputs(playerNames[player]);
+    textcolor(textColor);
+    cputc(':');
+    showCursor(1);
+}
+
+/**
+ * Asks a player and reads the answer into inputText.
+ *
+ * @param player - Current active player.
+ * @param question - Question that is shown.
+ * @param maxChars - Maximum length of the answer.
+ * @return Returns length of the answer or a negative code for special keys.
+ */
+static int readAnswer(unsigned char player, char *question, unsigned char maxChars) {
+    unsigned char numChars = 0;
+    int result = 0;
+    char input;
+
+    showPrompt(player, question);
+    while (1) {
+        gotoxy(TEXT_X + 2 + numChars, TEXT_Y + 2);
+        input = getKey();
+        if (input == CH_ENTER) {
+            result = numChars;
+            break;
+        } else if (input == ' ') {
+            result = INPUT_CANCELLED;
+            break;
+        } else if (input == CH_F1) {
+            result = INPUT_WARLORDS;
+            break;
+        } else if (input == CH_F5) {
+            showCursor(0);
+            showLegend();
+            showPrompt(player, question);
+            numChars = 0;
+        } else if (input == CH_DEL && numChars > 0) {
+            numChars--;
+            cputcxy(TEXT_X + 2 + numChars, TEXT_Y + 2, ' ');
+        } else if (numChars < maxChars && isalnum(input)) {
+            cputcxy(TEXT_X + 2 + numChars, TEXT_Y + 2, input);
+            inputText[numChars] = input;
+            numChars++;
+            playSound(SOUND_KEY);
+        } else {
+            playSound(SOUND_ERROR);
         }
-    } while (readChar != CH_ENTER);
+    }
+    inputText[numChars] = '\0';
+    showCursor(0);
+    return result;
 }
 
 /**
- *  Reads number inputs.
+ * Converts the answer to a number of ships.
  *
- *   1. What it should be: reads any kind of number entered, press enter : returns fitting int number
- *   2. if any non digit is entered: return -1
- *   3. If nothing or 0 is entered: return -1 // 0 is handled by parent function
- *   4. If a number with more than 5 digits is entered: return -1
- *   5. If space is entered: return -2: cancel the entire loop
- *
- * @return Returns fitting int number.
+ * @param available - Number of ships on the world.
+ * @return Returns number of ships or 0 for a wrong input.
  */
-int readNumber() {
-    int i;
-    int readDigits[5] = {0, 0, 0, 0, 0};
-    int multiplyBy[5] = {10000, 1000, 100, 10, 1};
-    int number = 0;
-    int nZerosReadIn = 0;
-    char readChar;
-    unsigned numChars = 0;
+static unsigned readShips(unsigned available) {
+    unsigned char i;
+    long number = 0;
 
-    do {
-        readChar = cgetc();
-        switch (readChar) {
-            case CH_ENTER:
-                // Check if three chars have been inputted.
-                if (numChars == 0) {
-                    // invalid input return
-                    return -1;
-                } else {
-                    // convert to int
-                    clearTextIOField();
-
-                    // calc remaining zeros in read digits to convert to int number
-                    nZerosReadIn = 5 - numChars;
-                    for (i = 0; i < 5 - nZerosReadIn; ++i) {
-                        number += multiplyBy[i + nZerosReadIn] * readDigits[i];
-                    }
-                    if (number == 0) {
-                        return -1;
-                    } else {
-                        return number;
-                    }
-                }
-            case ' ':
-                return -2;
-            default:
-                // Check if input is valid
-                if (numChars < 5 && isdigit(readChar)) {
-                    readDigits[numChars] = readChar - '0';
-                    numChars++;
-                } else {
-                    return -1;
-                }
+    for (i = 0; inputText[i]; i++) {
+        if (!isdigit(inputText[i])) {
+            showMessage("Wrong input!", "Numbers only!", "", SOUND_ERROR);
+            return 0;
         }
-    } while (readChar != CH_ENTER);
+        number = number * 10 + inputText[i] - '0';
+    }
+    if (number > available) {
+        showMessage("Wrong input!", "Not enough ships!", "", SOUND_ERROR);
+        return 0;
+    }
+    if (number > 30000) {
+        number = 30000;
+    }
+    return number;
 }
 
-
 /**
- * Retrieves inputs of game rounds.
+ * Retrieves the next order of a player.
  *
- * @param playerIter - Current active player, unsigned 0 - (numPlayer-1)
- * @param playerName
- * @param galaxy
- * @param numWorlds
- * @return - Returns integer array with [(player, origin, destination, ships), ...] that contains the inputs. returns [-1,-1,-1,-1] if the player is done putting in inputs and it is the next one's turn.
+ * @param player - Current active player.
+ * @return - Returns [origin, destination, ships], origin is -1 if the player ends the turn.
  */
-int *retrieveInputs(int playerIter, char* playerName, world **galaxy, int numWorlds) {
-    static int inputs [4];
-
-    char readChar;
-    int origin = -1;
-    int destination = -1;
-    int nShips = -1;
+int *retrieveInputs(unsigned char player) {
+    static int inputs[3];
+    int answer;
 
     while (1) {
         // 1st question: Origin
-        while (origin < 0) {
-            textcolor(textColor);
-            cputsxy(textLine1X, textLine1Y, "Admiral ");
-            textcolor(playerColors[playerIter]);
-            cputs(playerName);
-            textcolor(textColor);
-            cputcxy(textLine1X + 11, textLine1Y, ':');
-            cputsxy(textLine2X, textLine2Y, "Origin of fleet ?");
-
-            origin = readSinglePlanetLetter();
-            if (origin == -1 || (origin > (numWorlds - 1))) {
+        answer = readAnswer(player, "Origin of fleet ?", 1);
+        if (answer == INPUT_WARLORDS) {
+            toggleWarlords();
+            continue;
+        } else if (answer == INPUT_CANCELLED) {
+            continue;
+        } else if (answer == 0) {
+            showText("End turn?", "RETURN: yes", "other key: no");
+            if (getKey() == CH_ENTER) {
                 clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                sleep(2);
-                clearTextIOField();
-            } else if (origin == -2) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Cancelled!");
-                sleep(2);
-                clearTextIOField();
-            } else if (origin == -3) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "End turn?");
-                readChar = cgetc();
-                if (readChar == CH_ENTER) {
-                    origin = -1;
-                    break;
-                }
-            } else if (!(galaxy[origin]->owner == playerIter)) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                cputsxy(textLine2X, textLine2Y, "Not your world!");
-                origin = -1;
-                sleep(2);
-                clearTextIOField();
+                inputs[0] = -1;
+                return inputs;
             }
+            continue;
+        }
+        inputs[0] = convertPlanetLetterToNumberIndex(inputText[0]);
+        if (inputs[0] < 0) {
+            showMessage("Wrong input!", "No such world!", "", SOUND_ERROR);
+            continue;
+        } else if (galaxy[inputs[0]].owner != player) {
+            showMessage("Wrong input!", "Not your world!", "", SOUND_ERROR);
+            continue;
         }
 
         // 2nd question: Destination
-        while (destination < 0 && origin >= 0) {
-            clearTextIOField();
-            textcolor(textColor);
-            cputsxy(textLine1X, textLine1Y, "Admiral ");
-            textcolor(playerColors[playerIter]);
-            cputs(playerName);
-            textcolor(textColor);
-            cputcxy(textLine1X + 11, textLine1Y, ':');
-            cputsxy(textLine2X, textLine2Y, "Destination ?");
-
-            destination = readSinglePlanetLetter();
-            if (destination == -1 || destination > numWorlds - 1) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                sleep(2);
-                clearTextIOField();
-            } else if (destination == -2) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Cancelled!");
-                sleep(2);
-                clearTextIOField();
-                break;
-            } else if (destination == origin) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                cputsxy(textLine2X, textLine2Y, "Origin = Dest!");
-                sleep(2);
-                clearTextIOField();
-
-                destination = -1;
-            } else {
+        do {
+            answer = readAnswer(player, "Destination ?", 1);
+            if (answer < 0) {
                 break;
             }
-        }
-        if (destination == -2) {
-            origin = -1;
+            inputs[1] = answer ? convertPlanetLetterToNumberIndex(inputText[0]) : -1;
+            if (inputs[1] < 0) {
+                showMessage("Wrong input!", "No such world!", "", SOUND_ERROR);
+            } else if (inputs[1] == inputs[0]) {
+                showMessage("Wrong input!", "Origin = Dest!", "", SOUND_ERROR);
+                inputs[1] = -1;
+            }
+        } while (inputs[1] < 0);
+        if (answer < 0) {
             continue;
         }
 
-        // 3rd Question: # ships:
-        while (nShips < 0 && origin >= 0) {
-            clearTextIOField();
-            textcolor(textColor);
-            cputsxy(textLine1X, textLine1Y, "Admiral ");
-            textcolor(playerColors[playerIter]);
-            cputs(playerName);
-            textcolor(textColor);
-            cputcxy(textLine1X + 11, textLine1Y, ':');
-            cputsxy(textLine2X, textLine2Y, "# Ships ?");
-            nShips = readNumber();
-            if (nShips == -1) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                sleep(2);
-                clearTextIOField();
-            } else if (nShips == -2) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Cancelled!");
-                sleep(2);
-                clearTextIOField();
-                break;
-            } else if (nShips > galaxy[origin]->ships) {
-                clearTextIOField();
-                cputsxy(textLine1X, textLine1Y, "Wrong input!");
-                cputsxy(textLine2X, textLine2Y, "Not enough ships!");
-                sleep(2);
-                clearTextIOField();
-                nShips = -1;
-            } else {
+        // 3rd question: # ships
+        do {
+            answer = readAnswer(player, "# Ships ?", 5);
+            if (answer < 0) {
                 break;
             }
-        }
-        if (nShips == -2) {
-            origin = -1;
-            destination = -1;
+            inputs[2] = readShips(galaxy[inputs[0]].ships);
+        } while (inputs[2] == 0);
+        if (answer < 0) {
             continue;
         }
-        break;
+        clearTextIOField();
+        return inputs;
     }
-
-    inputs[0] = playerIter;
-    inputs[1] = origin;
-    inputs[2] = destination;
-    inputs[3] = nShips;
-    return inputs;
 }
 
 /**
  * Displays reinforcements arriving at planets.
  *
- * @param playerIter
- * @param worldIter
- * @param nShips
+ * @param player - Owner of the fleet.
+ * @param index - Index of the world.
+ * @param nShips - Number of ships.
  */
-void displayReinforcements(unsigned playerIter, unsigned worldIter, unsigned nShips)
-{
+void displayReinforcements(unsigned char player, unsigned char index, unsigned nShips) {
+    showText("World ", "", "");
+    gotoxy(TEXT_X + 6, TEXT_Y);
+    putWorld(index);
+    cputs(": ");
+    textcolor(playerColors[player]);
+    cprintf("%u", nShips);
+    textcolor(textColor);
+    cputsxy(TEXT_X, TEXT_Y + 1, "ships arrived!");
+    playSound(SOUND_ARRIVAL);
+    pause(90);
     clearTextIOField();
-    cputsxy(textLine1X, textLine1Y, "World");
-    if (worldIter < 20) {
-        placeColoredLetter(textLine1X + 6, textLine1Y, worldIter + 65, playerIter);
-    } else {
-        placeColoredLetter(textLine1X + 6, textLine1Y, worldIter + 173, playerIter);
+}
+
+/**
+ * Prints the ships that are left on both sides.
+ */
+static void printFight(unsigned char attacker, unsigned char defender) {
+    gotoxy(TEXT_X, TEXT_Y);
+    textcolor(playerColors[attacker]);
+    cprintf("Attacker: %-5u", attackerShips);
+    gotoxy(TEXT_X, TEXT_Y + 1);
+    textcolor(playerColors[defender]);
+    cprintf("Defender: %-5u", defenderShips);
+    textcolor(textColor);
+}
+
+/**
+ * Fights until one side has no ships left.
+ *
+ * @param index - World that's under attack.
+ * @param attacker - Owner of the fleet.
+ * @param delay - Time per round, 0 fights without showing it.
+ * @return - Returns number of rounds.
+ */
+static unsigned fight(unsigned char index, unsigned char attacker, unsigned delay) {
+    unsigned rounds = 0;
+    unsigned shipsLost;
+    unsigned char defender = galaxy[index].owner;
+    unsigned char deciderValue = galaxy[index].special == FORTRESS ? 59 : 49;
+
+    while (attackerShips > 0 && defenderShips > 0) {
+        // Set lost ships dynamically with the number of ships left.
+        shipsLost = attackerShips < defenderShips ? attackerShips : defenderShips;
+        shipsLost = shipsLost > 31 ? shipsLost / 8 : 3;
+
+        // Calculate who loses one round.
+        if (rand() % 100 < deciderValue) {
+            attackerShips = shipsLost > attackerShips ? 0 : attackerShips - shipsLost;
+        } else {
+            defenderShips = shipsLost > defenderShips ? 0 : defenderShips - shipsLost;
+        }
+
+        // Slowly change decider value so that attacker loses more.
+        if (deciderValue < 74) {
+            deciderValue++;
+        }
+        rounds++;
+
+        // Update current battle state.
+        if (delay > 0) {
+            printFight(attacker, defender);
+            playSound(SOUND_SHOT);
+            placeChar(galaxy[index].x, galaxy[index].y, (rounds & 1) ? CHAR_EXPLOSION : worldCharacter(index),
+                      (rounds & 1) ? COLOR_RED : playerColors[visibleOwner(index)]);
+            if (pause(delay)) {
+                delay = 0;
+            }
+        }
     }
-    cputsxy(textLine1X + 7, textLine1Y, ": ");
-    gotoxy(textLine1X + 9, textLine1Y);
-    cprintf("%hi", nShips);
-    cputsxy(textLine2X, textLine2Y, "ships arrived!");
-    sleep(3);
+    return rounds;
 }
 
 /**
  * Simulates attack on a planet and updates the galaxy.
  *
- * @param allNames - All player names 1-x and Me at 0.
- * @param world - World that's under attack.
- * @param attacker - Integer value of attacker player.
+ * <p>Fights without players are not shown.
+ *
+ * @param index - World that's under attack.
+ * @param attacker - Owner of the fleet, 0 for a pirate raid.
  * @param numShips - Number of ships the attacker is attacking with.
  */
-void simulateFight(world **galaxy, char **allNames, unsigned world, unsigned attacker, unsigned numShips){
-    // Attack variables.
-    unsigned prevColor;
-    unsigned fightValue;
-    unsigned deciderValue = 49;
-    unsigned shipsLostPerLoss;
-    int attackerShips = numShips;
+void simulateFight(unsigned char index, unsigned char attacker, unsigned numShips) {
+    world *target = &galaxy[index];
+    unsigned char defender = target->owner;
+    unsigned startShips = target->ships;
+    unsigned seed, rounds, duration;
+    unsigned char wasKnown = target->known;
 
-    // Attack message.
-    cputsxy(textLine1X, textLine1Y, "Attack on world: ");
-    if(world < 20){
-        placeColoredLetter(textLine1X + 16, textLine1Y, world + 65, galaxy[world]->owner);
-    } else{
-        placeColoredLetter(textLine1X + 16, textLine1Y, world + 173, galaxy[world]->owner);
-    }
-    sleep(3);
-
-    // Defender and attacker.
-    clearTextIOField();
-    gotoxy(textLine1X, textLine1Y);
-    prevColor = textcolor(playerColors[attacker]);
-    cprintf("Attacker: %s", allNames[attacker]);
-    textcolor(playerColors[galaxy[world]->owner]);
-    gotoxy(textLine2X, textLine2Y);
-    cprintf("Defender: %s", allNames[galaxy[world]->owner]);
-    textcolor(prevColor);
-    sleep(3);
-
-    // Print initial battle state.
-    clearTextIOField();
-    gotoxy(textLine1X, textLine1Y);
-    textcolor(playerColors[attacker]);
-    cprintf("Attacker: %d", attackerShips);
-    gotoxy(textLine2X, textLine2Y);
-    textcolor(playerColors[galaxy[world]->owner]);
-    cprintf("Defender: %d", galaxy[world]->ships);
-    sleep(1);
-
-    // Simulate attack and give out state of battle.
-    while(attackerShips > 0 && galaxy[world]->ships > 0){
-        // Set shipsLostPerLoss dynamically with the number of ships left.
-        if(attackerShips < galaxy[world]->ships && attackerShips > 31){
-            shipsLostPerLoss = attackerShips / 8;
-        } else if(attackerShips >= galaxy[world]->ships && galaxy[world]->ships > 31){
-            shipsLostPerLoss = galaxy[world]->ships / 8;
-        } else {
-            shipsLostPerLoss = 3;
+    attackerShips = numShips;
+    defenderShips = startShips;
+    if (!IS_HUMAN(attacker) && !IS_HUMAN(defender)) {
+        fight(index, attacker, 0);
+    } else {
+        // Attack message.
+        showWorldMessage("Attack on world: ", index, "", SOUND_ALERT);
+        if (IS_WARLORD(defender) && !wasKnown) {
+            target->known = 1;
+            updateMap();
+            showMessage("This world belongs", "to the warlord", playerNames[defender], SOUND_REVEAL);
         }
-
-        // Calculate who loses one round.
-        fightValue = rand() % 100;
-        if(fightValue < deciderValue){
-            // Attacker loses ships.
-            attackerShips -= shipsLostPerLoss;
-            if(attackerShips < 0){
-                break;
-            }
-        } else{
-            // Defender loses ships.
-            if(shipsLostPerLoss >= galaxy[world]->ships){
-                break;
-            }
-            galaxy[world]->ships -= shipsLostPerLoss;
-        }
-
-        // Slowly change decider value so that attacker loses more.
-        if(deciderValue < 74){
-            deciderValue += 1;
-        }
-
-        // Update current battle state.
-        clearTextIOField();
-        gotoxy(textLine1X, textLine1Y);
+        showText("Attacker: ", "Defender: ", "");
         textcolor(playerColors[attacker]);
-        cprintf("Attacker: %d", attackerShips);
-        gotoxy(textLine2X, textLine2Y);
-        textcolor(playerColors[galaxy[world]->owner]);
-        cprintf("Defender: %d", galaxy[world]->ships);
-        sleep(1);
+        cputsxy(TEXT_X + 10, TEXT_Y, playerNames[attacker]);
+        textcolor(playerColors[defender]);
+        cputsxy(TEXT_X + 10, TEXT_Y + 1, playerNames[defender]);
+        textcolor(textColor);
+        pause(90);
+
+        // Fight in advance to spread the rounds over a duration that fits the number of ships.
+        clearTextIOField();
+        printFight(attacker, defender);
+        pause(45);
+        seed = rand();
+        srand(seed);
+        rounds = fight(index, attacker, 0);
+        attackerShips = numShips;
+        defenderShips = startShips;
+        duration = (numShips > 200 ? 200 : numShips) + (startShips > 200 ? 200 : startShips);
+        duration = duration * 5 / 2;
+        if (duration < 60) {
+            duration = 60;
+        }
+        srand(seed);
+        fight(index, attacker, rounds ? duration / rounds + 1 : 0);
+        playSound(SOUND_EXPLOSION);
+
+        // End message.
+        clearTextIOField();
+        gotoxy(TEXT_X, TEXT_Y);
+        textcolor(playerColors[attackerShips ? attacker : defender]);
+        cprintf("%s won!", playerNames[attackerShips ? attacker : defender]);
+        textcolor(textColor);
+        gotoxy(TEXT_X, TEXT_Y + 1);
+        cprintf("Lost %u vs %u", numShips - attackerShips, startShips - defenderShips);
+        gotoxy(TEXT_X, TEXT_Y + 2);
+        cprintf("%u ships left", attackerShips ? attackerShips : defenderShips);
+        pause(240);
+        clearTextIOField();
     }
 
     // Check if attacker won.
-    if(attackerShips > 0){
-        galaxy[world]->owner = attacker;
-        galaxy[world]->ships = attackerShips;
+    if (attackerShips > 0) {
+        target->owner = attacker;
+        target->ships = attackerShips;
+        formerOwner[index] = 0;
+        target->known = IS_WARLORD(attacker) && (IS_HUMAN(defender) || wasKnown);
+    } else {
+        target->ships = defenderShips;
     }
-
-    // End message.
-    textcolor(prevColor);
-    clearTextIOField();
-    gotoxy(textLine1X, textLine1Y);
-    cprintf("%s won!", allNames[galaxy[world]->owner]);
-    sleep(3);
-}
-
-/**
- * Display supernova information, special events.
- *
- * @param world - Destination where the ships should have gone to.
- * @param numShips - Number of ships lost.
- * @param player - Player who lost the ships as string.
- * @param allNames - All player names 1-x and Me at 0.
- */
-void supernova(unsigned world, unsigned numShips, unsigned player, char **allNames){
-    clearTextIOField();
-    cputsxy(textLine1X, textLine1Y, "SUPERNOVA world: ");
-    if(world < 20){
-        placeColoredLetter(textLine1X + 16, textLine1Y, world + 65, player);
-    } else{
-        placeColoredLetter(textLine1X + 16, textLine1Y, world + 173, player);
-    }
-    gotoxy(textLine2X, textLine2Y);
-    textcolor(playerColors[player]);
-    cputs(allNames[player]);
-    textcolor(textColor);
-    cprintf(" lost %d ships", numShips);
-    cgetc();
-    clearTextIOField();
 }
 
 /**
 * Asks for acceptance of map.
  *
- * @return - Returns 1 for not accepting and 0 for acceptance.
+ * <p>A number selects another galaxy shape.
+ *
+ * @return - Returns 0 for not accepting and 1 for acceptance.
 */
-unsigned mapAcceptance() {
-    unsigned answer = 2;
+unsigned char mapAcceptance() {
     char input;
+    char answer = 0;
 
-    // Player acceptance;
-    cputsxy(textLine1X, textLine1Y, "Would you like a");
-    cputsxy(textLine2X, textLine2Y, "different map?");
-
-    // Enable input cursor.
-    gotoxy(textLine2X + 15, textLine2Y);
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
+    showText("Would you like a", "different map?", "1-5: other shape");
+    showCursor(1);
     do {
-        input = cgetc();
-        switch (input) {
-            case 'y':
-                cputcxy(textLine2X + 15, textLine2Y, input);
-                answer = 0;
-                break;
-            case 'n':
-                cputcxy(textLine2X + 15, textLine2Y, input);
-                answer = 1;
-                break;
-            case CH_DEL:
-                // Delete current answer.
-                cclearxy(textLine2X + 15, textLine2Y, 1);
-                gotoxy(textLine2X + 15, textLine2Y);
-                answer = 2;
-                break;
-            case CH_ENTER:
-                // Check if answer was entered.
-                if (answer == 2) {
-                    input = ' ';
-                } else {
-                    cursor(0);
-                }
+        gotoxy(TEXT_X + (answer ? 16 : 15), TEXT_Y + 1);
+        input = getKey();
+        playSound(SOUND_KEY);
+        if (input == 'y' || input == 'n') {
+            cputcxy(TEXT_X + 15, TEXT_Y + 1, input);
+            answer = input;
+        } else if (input == CH_DEL) {
+            cputcxy(TEXT_X + 15, TEXT_Y + 1, ' ');
+            answer = 0;
+        } else if (input >= '1' && input <= '5') {
+            galaxyShape = input - '0';
+            answer = 'y';
+            break;
         }
-    } while (input != CH_ENTER);
-
-    // Erase text IO field.
+    } while (input != CH_ENTER || !answer);
+    showCursor(0);
     clearTextIOField();
-
-    return answer;
+    return answer == 'n';
 }

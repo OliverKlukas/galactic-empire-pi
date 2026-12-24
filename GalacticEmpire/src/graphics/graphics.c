@@ -1,9 +1,8 @@
-#include <stdio.h>
 #include <stdlib.h>
-#include <cc65.h>
+#include <string.h>
+#include <6502.h>
 #include <conio.h>
-#include <ctype.h>
-#include <unistd.h>
+#include <peekpoke.h>
 #include "graphics.h"
 #include "../main.h"
 
@@ -13,35 +12,48 @@
 /*****************************************************************************/
 
 
-// Screen dimensions: these are the maximum pixel positions displayable
-const unsigned maxX = 39;
-const unsigned maxY = 24;
-
-// Map settings.
-const int mapNLinesVertical = 20;
-const int mapNLinesHorizontal = 20;
-
-// Year settings.
-int yearLineX = 0;
-int yearLineY = 0;
-
-// Text field coordinates.
-int textLine1X = 0;
-int textLine1Y = 0;
-int textLine2X = 0;
-int textLine2Y = 0;
-
-// Table coordinates.
-int tableColumn1XMin = 0;
-int tableColumn2XMin = 0;
-int tableFirstRowYMin = 0;
-
 // Globally used color Palettes.
-const unsigned startTextColor = COLOR_WHITE;
-const unsigned startBackgroundColor = COLOR_GREEN;
-const unsigned textColor = COLOR_BLACK;
-const unsigned backgroundColor = COLOR_WHITE;
-const unsigned playerColors[6] = {COLOR_BLACK, COLOR_BLUE, COLOR_PURPLE, COLOR_GREEN, COLOR_RED, COLOR_BROWN};
+const unsigned char startTextColor = COLOR_WHITE;
+const unsigned char startBackgroundColor = COLOR_BLUE;
+const unsigned char textColor = COLOR_BLACK;
+const unsigned char backgroundColor = COLOR_WHITE;
+const unsigned char titleColor = COLOR_BLUE;
+const unsigned char playerColors[9] = {
+        COLOR_BLACK, COLOR_BLUE, COLOR_PURPLE, COLOR_GREEN, COLOR_RED, COLOR_BROWN,
+        COLOR_LIGHTBLUE, COLOR_ORANGE, COLOR_GRAY2
+};
+
+// Special worlds, empty space, stars and explosion.
+static const unsigned char ownCharacters[7][8] = {
+        {0x10, 0x10, 0x14, 0x15, 0x7F, 0x6B, 0x7F, 0x00},
+        {0x00, 0x5A, 0x7E, 0x3C, 0x3C, 0x24, 0x7E, 0x00},
+        {0x3C, 0x42, 0x99, 0xA5, 0xA9, 0x92, 0x40, 0x3C},
+        {0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00},
+        {0x00, 0x00, 0x10, 0x38, 0x10, 0x00, 0x00, 0x00},
+        {0x10, 0x10, 0x28, 0xC6, 0x28, 0x10, 0x10, 0x00},
+        {0x91, 0x52, 0x00, 0xC3, 0x18, 0x42, 0x5A, 0x89}
+};
+
+// Rounded frame that replaces the original line characters.
+static const unsigned char frameCodes[11] = {
+        0x40, 0x5D, 0x70, 0x6E, 0x6D, 0x7D, 0x72, 0x71, 0x6B, 0x73, 0x5B
+};
+static const unsigned char frameCharacters[11][8] = {
+        {0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00},
+        {0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18},
+        {0x00, 0x00, 0x00, 0x07, 0x0F, 0x1C, 0x18, 0x18},
+        {0x00, 0x00, 0x00, 0xE0, 0xF0, 0x38, 0x18, 0x18},
+        {0x18, 0x18, 0x1C, 0x0F, 0x07, 0x00, 0x00, 0x00},
+        {0x18, 0x18, 0x38, 0xF0, 0xE0, 0x00, 0x00, 0x00},
+        {0x00, 0x00, 0x00, 0xFF, 0xFF, 0x18, 0x18, 0x18},
+        {0x18, 0x18, 0x18, 0xFF, 0xFF, 0x00, 0x00, 0x00},
+        {0x18, 0x18, 0x18, 0x1F, 0x1F, 0x18, 0x18, 0x18},
+        {0x18, 0x18, 0x18, 0xF8, 0xF8, 0x18, 0x18, 0x18},
+        {0x18, 0x18, 0x18, 0xFF, 0xFF, 0x18, 0x18, 0x18}
+};
+
+static unsigned char previousMemory;
+static unsigned char previousBank;
 
 
 /*****************************************************************************/
@@ -50,17 +62,73 @@ const unsigned playerColors[6] = {COLOR_BLACK, COLOR_BLUE, COLOR_PURPLE, COLOR_G
 
 
 /**
- * Places colored letter on screen.
+ * Copies original characters of the C64, which are hidden behind the I/O area.
+ *
+ * @param target - Where to copy to.
+ * @param character - First character to copy.
+ * @param size - Number of bytes.
+ */
+static void copyOriginal(unsigned char *target, unsigned char character, unsigned size) {
+    SEI();
+    POKE(0x01, PEEK(0x01) & 0xFB);
+    memcpy(target, (unsigned char *) 0xD800 + character * 8, size);
+    POKE(0x01, PEEK(0x01) | 0x04);
+    CLI();
+}
+
+/**
+ * Switches to the own characters.
+ */
+void initCharset() {
+    unsigned char i, j;
+    unsigned char *target;
+
+    copyOriginal(CHARSET, 0, 2048);
+    for (i = 0; i < 11; i++) {
+        memcpy(CHARSET + frameCodes[i] * 8, frameCharacters[i], 8);
+    }
+    memcpy(CHARSET + CHAR_SPECIAL * 8 + 8, ownCharacters, 56);
+
+    // Blocks for large letters, every bit is one quarter.
+    target = CHARSET + CHAR_BLOCK * 8;
+    for (i = 0; i < 16; i++) {
+        for (j = 0; j < 8; j++) {
+            *target = j < 4 ? ((i & 8) ? 0xF0 : 0) | ((i & 4) ? 0x0F : 0)
+                            : ((i & 2) ? 0xF0 : 0) | ((i & 1) ? 0x0F : 0);
+            target++;
+        }
+    }
+
+    previousBank = PEEK(0xDD00);
+    previousMemory = PEEK(0xD018);
+    POKE(0xDD00, previousBank & 0xFC);
+    POKE(0xD018, 0x38);
+    POKE(0x0288, 0xCC);
+    clrscr();
+}
+
+/**
+ * Switches back to the characters of the C64.
+ */
+void resetCharset() {
+    POKE(0xDD00, previousBank);
+    POKE(0xD018, previousMemory);
+    POKE(0x0288, 0x04);
+    clrscr();
+}
+
+/**
+ * Places a character directly on screen.
  *
  * @param x - X coordinate on screen, 0-39.
  * @param y - Y coordinate on screen, 0-24.
- * @param character - Character that should be plotted.
- * @param player - Player that owns the character plotted, 0 = pirate, 1-5 = players.
+ * @param character - Screen code of the character.
+ * @param color - Color of the character.
  */
-void placeColoredLetter(unsigned x, unsigned y, char character, int player) {
-    textcolor(playerColors[player]);
-    cputcxy(x, y, character);
-    textcolor(textColor);
+void placeChar(unsigned char x, unsigned char y, unsigned char character, unsigned char color) {
+    unsigned offset = y * 40 + x;
+    SCREEN[offset] = character;
+    COLORS[offset] = color;
 }
 
 /**
@@ -70,125 +138,104 @@ void placeColoredLetter(unsigned x, unsigned y, char character, int player) {
  *
  * @param x - Right most X coordinate that the number can take, 0-39
  * @param y - Y coordinate on screen, 0-24.
- * @param number - Number that should be plotted.
- * @param player - Player that owns the character plotted, 0 = pirate, 1-5 = players.
+ * @param number - Number that should be plotted, thousands are shortened with a k.
+ * @param color - Color of the number.
  */
-void placeColoredNumber(unsigned x, unsigned y, unsigned number, unsigned player) {
-    // Copy variables.
-    unsigned digit;
-    unsigned num = number;
-    unsigned i = 0;
-
-    // Set text color according to selected player.
-    textcolor(playerColors[player]);
-
-    // Plot number by breaking it down into its single digits.
-    if (number == 0) {
-        cputcxy(x, y, '0');
-    } else {
-        while (num > 0) {
-            digit = num % 10;
-            cputcxy(x - i, y, digit + '0');
-            num = num / 10;
-            i++;
-        }
+void placeColoredNumber(unsigned char x, unsigned char y, unsigned number, unsigned char color) {
+    if (number > 9999) {
+        placeChar(x, y, 11, color);
+        x--;
+        number /= 1000;
     }
+    do {
+        placeChar(x, y, number % 10 + '0', color);
+        number /= 10;
+        x--;
+    } while (number > 0);
+}
 
-    // Reset color to last used one.
-    textcolor(textColor);
+/**
+ * Places text in large letters on screen, each one takes 4x4 characters.
+ *
+ * @param x - X coordinate on screen.
+ * @param y - Y coordinate on screen.
+ * @param text - Capital letters and spaces.
+ * @param color - Color of the text.
+ */
+void placeLargeText(unsigned char x, unsigned char y, char *text, unsigned char color) {
+    unsigned char row, column, upper, lower;
+    unsigned char letter[8];
+
+    for (; *text; text++) {
+        if (*text != ' ') {
+            copyOriginal(letter, *text - 'A' + 65, 8);
+            for (row = 0; row < 4; row++) {
+                upper = letter[row * 2];
+                lower = letter[row * 2 + 1];
+                for (column = 0; column < 4; column++) {
+                    placeChar(x + column, y + row, CHAR_BLOCK + ((upper >> 6 << 2) | (lower >> 6)), color);
+                    upper <<= 2;
+                    lower <<= 2;
+                }
+            }
+        }
+        x += 4;
+    }
+}
+
+/**
+ * Fills the whole screen with stars.
+ *
+ * @param number - Number of stars.
+ * @param color - Color of the stars.
+ */
+void placeStars(unsigned char number, unsigned char color) {
+    unsigned char i;
+    for (i = 0; i < number; i++) {
+        placeChar(rand() % 40, rand() % 25, CHAR_SPACE + rand() % 3, color);
+    }
+}
+
+/**
+ * Draws an empty frame.
+ */
+static void drawFrame(unsigned char x, unsigned char y, unsigned char width, unsigned char height) {
+    cputcxy(x, y, CH_ULCORNER);
+    chline(width - 2);
+    cputc(CH_URCORNER);
+    cvlinexy(x, y + 1, height - 2);
+    cvlinexy(x + width - 1, y + 1, height - 2);
+    cputcxy(x, y + height - 1, CH_LLCORNER);
+    chline(width - 2);
+    cputc(CH_LRCORNER);
 }
 
 /**
  * Initializes the standard game graphics.
  */
 void initGameGraphics() {
-    int i, j;
-    int tableXMin = mapNLinesVertical;
-    int tableXMax = maxX;
-    int tableYMin = 0;
-    int tableYMax = tableYMin + 20 + 3;
-    int textFieldXMin = 0;
-    int textFieldXMax = mapNLinesVertical - 1;
-    int textFieldYMin = mapNLinesHorizontal;
-    int textFieldYMax = maxY;
-
-    // Set colors for the game.
     bgcolor(backgroundColor);
-    textcolor(textColor);
+    textcolor(COLOR_GRAY2);
     clrscr();
 
-    // Draw the map grid.
-    for (i = 0; i < mapNLinesHorizontal; ++i) { // y
-        for (j = 0; j < mapNLinesVertical; ++j) { // x
-            if (j == 0 && i == 0) {
-                cputcxy(j, i, CH_ULCORNER);
-            } else if (j == mapNLinesVertical - 1 && i == 0) {
-                cputcxy(j, i, CH_URCORNER);
-            } else if (i == 0) {
-                cputcxy(j, i, CH_TTEE);
-            } else if (i == mapNLinesHorizontal - 1 && j == 0) {
-                cputcxy(j, i, CH_LLCORNER);
-            } else if (i == mapNLinesHorizontal - 1 && j == mapNLinesVertical - 1) {
-                cputcxy(j, i, CH_LRCORNER);
-            } else if (j == 0) {
-                cputcxy(j, i, CH_LTEE);
-            } else if (i == mapNLinesHorizontal - 1) {
-                cputcxy(j, i, CH_BTEE);
-            } else if (j == mapNLinesVertical - 1) {
-                cputcxy(j, i, CH_RTEE);
-            } else {
-                cputcxy(j, i, CH_CROSS);
-            }
-
-        }
-    }
-
-    // Draw the table border.
-    cputcxy(tableXMin, tableYMin, CH_ULCORNER);
-    chlinexy(tableXMin + 1, tableYMin, tableXMax - tableXMin - 1);
-    cputcxy(tableXMax, tableYMin, CH_URCORNER);
-    cvlinexy(tableXMax, tableYMin + 1, tableYMax - tableYMin - 1);
-    cputcxy(tableXMax, tableYMax, CH_LRCORNER);
-    chlinexy(tableXMin + 1, tableYMax, tableXMax - tableXMin - 1);
-    cputcxy(tableXMin, tableYMax, CH_LLCORNER);
-    cvlinexy(tableXMin, tableYMin + 1, tableYMax - tableYMin - 1);
-    tableColumn1XMin = tableXMin + 1;
-
-    // Draw the table middle lines.
-    cvlinexy(tableXMin + (tableXMax - tableXMin) / 2, tableYMin + 1, tableYMax - tableYMin - 1);
-    cvlinexy(tableXMin + (tableXMax - tableXMin) / 2 + 1, tableYMin + 1, tableYMax - tableYMin - 1);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2, tableYMin, CH_TTEE);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2 + 1, tableYMin, CH_TTEE);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2, tableYMax, CH_BTEE);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2 + 1, tableYMax, CH_BTEE);
-    tableColumn2XMin = tableXMin + (tableXMax - tableXMin) / 2 + 2;
+    // Draw map, text box and table.
+    drawFrame(0, 0, MAP_SIZE, MAP_SIZE);
+    drawFrame(0, MAP_SIZE, MAP_SIZE, 5);
+    drawFrame(TABLE_X, 0, MAP_SIZE, 24);
+    cvlinexy(TABLE_X + 9, 1, 22);
+    cvlinexy(TABLE_X + 10, 1, 22);
+    cputcxy(TABLE_X + 9, 0, CH_TTEE);
+    cputc(CH_TTEE);
+    cputcxy(TABLE_X + 9, 23, CH_BTEE);
+    cputc(CH_BTEE);
 
     // Draw the table header.
-    cputsxy(tableXMin + 1, tableYMin + 1, "W Pr Shp");
-    cputsxy(tableXMin + (tableXMax - tableXMin) / 2 + 2, tableYMin + 1, "W Pr Shp");
-    chlinexy(tableXMin + 1, tableYMin + 2, tableXMax - tableXMin - 1);
-    cputcxy(tableXMin, tableYMin + 2, CH_LTEE);
-    cputcxy(tableXMax, tableYMin + 2, CH_RTEE);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2, tableYMin + 2, CH_CROSS);
-    cputcxy(tableXMin + (tableXMax - tableXMin) / 2 + 1, tableYMin + 2, CH_CROSS);
-    tableFirstRowYMin = tableYMin + 3;
-
-    // Draw the year.
-    yearLineX = tableXMin + 1;
-    yearLineY = tableYMax + 1;
-    cputsxy(yearLineX, yearLineY, "Year:");
-
-    // Draw input text box.
-    cputcxy(textFieldXMin, textFieldYMin, CH_ULCORNER);
-    chlinexy(textFieldXMin + 1, textFieldYMin, textFieldXMax - textFieldXMin - 1);
-    cputcxy(textFieldXMax, textFieldYMin, CH_URCORNER);
-    cvlinexy(textFieldXMax, textFieldYMin + 1, textFieldYMax - textFieldYMin - 1);
-    cputcxy(textFieldXMax, textFieldYMax, CH_LRCORNER);
-    chlinexy(textFieldXMin + 1, textFieldYMax, textFieldXMax - textFieldXMin - 1);
-    cputcxy(textFieldXMin, textFieldYMax, CH_LLCORNER);
-    cvlinexy(textFieldXMin, textFieldYMin + 1, textFieldYMax - textFieldYMin - 1);
-    textLine1X = textFieldXMin + 1;
-    textLine1Y = textFieldYMin + 1;
-    textLine2X = textLine1X;
-    textLine2Y = textLine1Y + 1;
+    cputcxy(TABLE_X, 2, CH_LTEE);
+    chline(18);
+    cputc(CH_RTEE);
+    cputcxy(TABLE_X + 9, 2, CH_CROSS);
+    cputc(CH_CROSS);
+    textcolor(textColor);
+    cputsxy(TABLE_X + 1, 1, "W Pr Shp");
+    cputsxy(TABLE_X + 11, 1, "W Pr Shp");
 }

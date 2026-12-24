@@ -2,53 +2,18 @@
 #define GALACTIC_EMPIRE_PI_QUESTIONS_H
 
 /**
- * Clears a line at given coordinate y.
- *
- * @param y - Line that should be cleared 0 - maxY.
+ * Asks for a number.
  */
-void clearLine(unsigned y);
+unsigned askNumber(char *question, unsigned min, unsigned max, void (*help)());
 
 /**
- * Retrieve the number of players.
- *
- * @return - Returns the number of players retrieved from the input.
+ * Asks a yes or no question.
  */
-unsigned getNumPlayers();
+unsigned char askYesNo(char *question);
 
 /**
- * Retrieve a player name.
- *
- * @param player - Number of respective player.
- * @return - Returns the name of the player as a String.
+ * Retrieves the name of a player.
  */
-char *getPlayerName(unsigned player);
-
-/**
- * Retrieve the number of worlds.
- *
- * @return - Returns the number of worlds set by the player.
- */
-unsigned getNumWorlds();
-
-/**
- * Retrieve the number of years.
- *
- * @return - Returns the number of years set by the player.
- */
-unsigned getYears();
-
-/**
- * Retrieve if defensive ships should be build on pirate planets.
- *
- * @return - Returns if defensive ships should be build by pirates.
- */
-unsigned getDefensive();
-
-/**
- * Retrieve if special events should occur.
- *
- * @return - Returns if special events should occur.
- */
-unsigned getEvents();
+void getPlayerName(unsigned player, char *name);
 
 #endif
