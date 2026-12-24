@@ -7,14 +7,9 @@
 void swap(unsigned *xp, unsigned *yp);
 
 /**
- * Swaps two string elements in an array.
- */
-void swapStrings(char *xp, char *yp);
-
-/**
  * SelectionSort algorithm to sort winners.
  */
-void sortRanking(unsigned ranking[], char **playerNames, unsigned galaxyProduction[], unsigned numberShips[], unsigned n);
+void sortRanking(unsigned ranking[], unsigned owners[], unsigned galaxyProduction[], unsigned numberShips[], unsigned n);
 
 /**
  * Shuffle array in-place.

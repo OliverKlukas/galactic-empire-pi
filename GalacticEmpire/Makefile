@@ -18,7 +18,7 @@ PROGRAM :=
 # Path(s) to additional libraries required for linking the program
 # Use only if you don't want to place copies of the libraries in SRCDIR
 # Default: none
-LIBS    := graphics/graphics.c graphics/box.c graphics/map.c graphics/questions.c graphics/ranking.c graphics/startscreen.c graphics/table.c utils/array.c
+LIBS    := graphics/graphics.c graphics/box.c graphics/map.c graphics/questions.c graphics/ranking.c graphics/startscreen.c graphics/table.c logic/events.c logic/galaxy.c logic/warlord.c utils/array.c utils/input.c utils/sound.c
 
 # Custom linker configuration file
 # Use only if you don't want to place it in SRCDIR
@@ -27,8 +27,7 @@ CONFIG  :=
 
 # Additional C compiler flags and options.
 # Default: none
-# Do not use -O with cc65 2.19: every variant corrupts the game map.
-CFLAGS  =
+CFLAGS  = -O
 
 # Additional assembler flags and options.
 # Default: none
@@ -36,7 +35,8 @@ ASFLAGS =
 
 # Additional linker flags and options.
 # Default: none
-LDFLAGS =
+# The modules in LIBS are compiled here. The screen is placed at $CC00, so the program has to end before it.
+LDFLAGS = -O -Wl -D__HIMEM__=0xCC00
 
 # Path to the directory containing C and ASM sources.
 # Default: src

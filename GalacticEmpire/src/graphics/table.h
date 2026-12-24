@@ -7,13 +7,13 @@
 void clearTable();
 
 /**
- * Draws the latest game table and year.
+ * Draws all worlds that changed since the last time.
  */
 void updateTable();
 
 /**
  * Updates the current game year.
  */
-void updateYear(unsigned year);
+void updateYear();
 
 #endif

@@ -2,9 +2,14 @@
 #define GALACTIC_EMPIRE_PI_MAP_H
 
 /**
+ * Returns the owner of a world as far as the players know.
+ */
+unsigned char visibleOwner(unsigned char index);
+
+/**
  * Updates the map with the current galaxy state.
  */
-void updateMap(world **galaxy, unsigned numWorlds);
+void updateMap();
 
 /**
  * Clears the map completely of entries.

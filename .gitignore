@@ -4,3 +4,4 @@ cmake*
 
 # ignore binary files
 GalacticEmpire/obj/
+*.o

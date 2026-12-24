@@ -1,8 +1,6 @@
-#include <stdio.h>
 #include <stdlib.h>
-#include <cc65.h>
-#include <conio.h>
 #include <string.h>
+#include <conio.h>
 #include <peekpoke.h>
 #include "main.h"
 #include "graphics/graphics.h"
@@ -12,7 +10,12 @@
 #include "graphics/questions.h"
 #include "graphics/ranking.h"
 #include "graphics/table.h"
+#include "logic/events.h"
+#include "logic/galaxy.h"
+#include "logic/warlord.h"
 #include "utils/array.h"
+#include "utils/input.h"
+#include "utils/sound.h"
 
 
 /*****************************************************************************/
@@ -21,77 +24,29 @@
 
 
 // Game specific variables.
-unsigned numPlayers = 5;
-unsigned numWorlds = 10;
-unsigned year = 0;
-unsigned totalYears = 0;
-int defensiveShips = 1;
-int events = 1;
-char **playerNames;
-world **galaxy;
+unsigned numPlayers;
+unsigned numWorlds;
+unsigned numWarlords;
+unsigned year;
+unsigned totalYears;
+unsigned galaxyShape;
+unsigned char defensiveShips;
+unsigned char events;
+unsigned char launchBan;
+char *playerNames[NUM_OWNERS] = {"Pirates", "", "", "", "", "", "Zog", "Vex", "Kra"};
+world galaxy[MAX_WORLDS];
 
-// Fleets in transit. A fixed table, as one queue per year does not fit into C64 memory.
-#define MAX_MISSIONS 200
-typedef struct {
-    unsigned char arrival;  // year of arrival
-    unsigned char player;   // 1 - 5 players
-    unsigned char dest;     // index of destination world
-    unsigned ships;         // number of ships
-} mission;
+// Fleets in transit.
 mission missions[MAX_MISSIONS];
-unsigned numMissions = 0;
+unsigned numMissions;
 
-// Available planet locations.
-int availableLocations[400];
+static char nameStorage[MAX_PLAYERS][4];
 
-// Available sphere divisions.
-unsigned sphereDivisions[5][5][4] = {
-        {
-                {0, 0, 19, 19},             // 1 player
-                {0,  0,  0,  0},
-                {0,  0,  0,  0},
-                {0,  0,  0,  0},
-                {0,  0, 0,  0}
-        },
-        {
-                {0, 0, 19, 9},              // 2 player
-                {0,  10, 19, 19},
-                {0,  0,  0,  0},
-                {0,  0,  0,  0},
-                {0,  0, 0,  0}
-        },
-        {
-                {5, 0, 14, 9},              // 3 player
-                {0,  10, 9,  19},
-                {10, 10, 19, 19},
-                {0,  0,  0,  0},
-                {0,  0, 0,  0}
-        },
-        {
-                {0, 0, 9,  9},              // 4 player
-                {10, 0,  19, 9},
-                {0,  10, 9,  19},
-                {10, 10, 19, 19},
-                {0,  0, 0,  0}
-        },
-        {
-                {0, 0, 3,  19},             // 5 player
-                {4,  0,  7,  19},
-                {8,  0,  11, 19},
-                {12, 0,  15, 19},
-                {16, 0, 19, 19}
-        }
-};
+// Players that were already told that they lost.
+static unsigned char defeated[NUM_OWNERS];
 
-// Scenario variables.
-unsigned maxProduction = 10;
-unsigned homePlanetProduction = 10;
-unsigned homePlanetBorderDistance[5] = {2, 2, 2, 2, 1};
-unsigned homePlanetInitialShips = 200;
-unsigned excessProductionBonus = 7;
-unsigned numWorldsPerSphere[5];
-unsigned piratePlanetInitialShipsFactor = 1;
-unsigned availableProduction[5];
+// 1 as soon as at least two empires compete.
+static unsigned char contested;
 
 
 /*****************************************************************************/
@@ -100,252 +55,200 @@ unsigned availableProduction[5];
 
 
 /**
- * Checks if a planet location is not already taken and occupies it if possible.
- *
- * @return - Returns 0 if available and 1 if not.
- */
-unsigned occupyLocation(unsigned x, unsigned y) {
-    if (availableLocations[x + y * 20] != 0) {
-        // Location is not available.
-        return 1;
-    } else {
-        // Location is available, occupy it.
-        availableLocations[x + y * 20] = 1;
-        return 0;
-    }
-}
-
-/**
- * Generates a playable initial galaxy.
- */
-void generateGalaxy() {
-    // Loop variables.
-    int i, j;
-    unsigned planetIndex = numPlayers;
-
-    // Worlds that do not divide evenly go one each to the last players.
-    unsigned remainingWorlds = numWorlds % numPlayers;
-
-    // Further scenario vars.
-    unsigned totalProductionCapacity = maxProduction * (numWorlds / 2);
-
-    // Release locations of a previously generated galaxy.
-    memset(availableLocations, 0, sizeof(availableLocations));
-
-    // Divide galaxy into spheres depending on player number.
-    for (i = 0; i < numPlayers; i++) {
-        numWorldsPerSphere[i] = numWorlds / numPlayers;
-        availableProduction[i] = totalProductionCapacity / numPlayers;
-    }
-
-    // Account for not fitting world numbers.
-    for (i = 0; i < remainingWorlds; i++) {
-        numWorldsPerSphere[numPlayers - 1 - i] += 1;
-    }
-
-    // Build all player spheres.
-    for (i = 0; i < numPlayers; i++) {
-        // Place home planet with border distance into sphere.
-        do {
-            galaxy[i]->x = rand()
-                           % (sphereDivisions[numPlayers - 1][i][2]
-                              - (2 * homePlanetBorderDistance[numPlayers - 1])
-                              - sphereDivisions[numPlayers - 1][i][0]);
-            galaxy[i]->x = galaxy[i]->x
-                           + homePlanetBorderDistance[numPlayers - 1]
-                           + sphereDivisions[numPlayers - 1][i][0];
-            galaxy[i]->y = rand()
-                           % (sphereDivisions[numPlayers - 1][i][3]
-                              - (2 * homePlanetBorderDistance[numPlayers - 1])
-                              - sphereDivisions[numPlayers - 1][i][1]);
-            galaxy[i]->y = galaxy[i]->y
-                           + homePlanetBorderDistance[numPlayers - 1]
-                           + sphereDivisions[numPlayers - 1][i][1];
-        } while (occupyLocation(galaxy[i]->x, galaxy[i]->y));
-
-        // Set home planet production.
-        galaxy[i]->prod = homePlanetProduction;
-
-        // Set owner of home planet to current player.
-        galaxy[i]->owner = i + 1;
-
-        // Generate sphere of current player.
-        for (j = 0; j < numWorldsPerSphere[i] - 1; j++) {
-            // Set owner of planet to pirate.
-            galaxy[planetIndex]->owner = 0;
-
-            // Randomly place planet into sphere.
-            do {
-                galaxy[planetIndex]->x = rand() % (sphereDivisions[numPlayers - 1][i][2]
-                                                   - sphereDivisions[numPlayers - 1][i][0]);
-                galaxy[planetIndex]->x = galaxy[planetIndex]->x + sphereDivisions[numPlayers - 1][i][0];
-                galaxy[planetIndex]->y = rand() % (sphereDivisions[numPlayers - 1][i][3]
-                                                   - sphereDivisions[numPlayers - 1][i][1]);
-                galaxy[planetIndex]->y = galaxy[planetIndex]->y + sphereDivisions[numPlayers - 1][i][1];
-            } while (occupyLocation(galaxy[planetIndex]->x, galaxy[planetIndex]->y));
-
-            // Assign placed planet random amount of production based on sphereLimit.
-            galaxy[planetIndex]->prod = rand() % maxProduction;
-            if (availableProduction[i] < galaxy[planetIndex]->prod) {
-                galaxy[planetIndex]->prod = 0;
-            } else {
-                availableProduction[i] -= galaxy[planetIndex]->prod;
-            }
-
-            // Give every planet their production as start ships.
-            galaxy[planetIndex]->ships = galaxy[planetIndex]->prod * piratePlanetInitialShipsFactor;
-
-            // Increment planet index.
-            planetIndex++;
-        }
-    }
-
-    // Calculate initial ships of home planets based amount of production in their sphere.
-    for (i = 0; i < numPlayers; i++) {
-        galaxy[i]->ships = homePlanetInitialShips + (availableProduction[i] * excessProductionBonus);
-    }
-}
-
-/**
  * Displays the final game stats and rankings.
+ *
+ * @return - Returns 1 if another game should be played.
  */
-void awardCeremony() {
-    // Loop variables.
-    int i;
+unsigned char awardCeremony() {
+    unsigned char i, owner;
+    unsigned numEmpires = 0;
 
     // Winner ranking arrays.
-    unsigned *galaxyProduction = calloc(numPlayers, sizeof(unsigned));
-    unsigned *numberShips = calloc(numPlayers, sizeof(unsigned));
-    unsigned *ranking = calloc(numPlayers, sizeof(unsigned));
+    unsigned galaxyProduction[NUM_OWNERS];
+    unsigned numberShips[NUM_OWNERS];
+    unsigned ranking[NUM_OWNERS];
+    unsigned owners[NUM_OWNERS];
+
+    memset(galaxyProduction, 0, sizeof(galaxyProduction));
+    memset(numberShips, 0, sizeof(numberShips));
 
     // Collect state of galaxy.
     for (i = 0; i < numWorlds; i++) {
-        if (galaxy[i]->owner > 0) {
-            // Total Production hold in galaxy.
-            galaxyProduction[galaxy[i]->owner - 1] += galaxy[i]->prod;
-            // Total number of ships per player and overall.
-            numberShips[galaxy[i]->owner - 1] += galaxy[i]->ships;
+        owner = galaxy[i].owner;
+        galaxyProduction[owner] += galaxy[i].prod;
+        numberShips[owner] += galaxy[i].ships;
+    }
+
+    // Calculate achievements of players and surviving warlords.
+    for (i = 1; i < NUM_OWNERS; i++) {
+        if (i <= numPlayers || (IS_WARLORD(i) && galaxyProduction[i] + numberShips[i] > 0)) {
+            owners[numEmpires] = i;
+            galaxyProduction[numEmpires] = galaxyProduction[i];
+            numberShips[numEmpires] = numberShips[i];
+            ranking[numEmpires] = galaxyProduction[i] + numberShips[i] / 10;
+            numEmpires++;
         }
     }
 
-    // Calculate achievements of players.
-    for (i = 0; i < numPlayers; i++) {
-        ranking[i] = galaxyProduction[i] + (numberShips[i] / maxProduction);
-    }
-
-    // Rank players.
-    sortRanking(ranking, playerNames, galaxyProduction, numberShips, numPlayers);
-
-    // Print out ranking of players.
-    printCeremony(numPlayers, playerNames, galaxyProduction, numberShips);
-
-    // Free allocated storage.
-    free(galaxyProduction);
-    free(numberShips);
-    free(ranking);
+    // Rank empires and print them out.
+    sortRanking(ranking, owners, galaxyProduction, numberShips, numEmpires);
+    return printCeremony(numEmpires, owners, galaxyProduction, numberShips);
 }
 
 /**
  * Initialises the game questions.
  */
 void initGameInputs() {
-    // Loop variables.
-    int i;
+    unsigned char i;
 
-    // Get number of players.
-    numPlayers = getNumPlayers();
-
-    // Get player names.
-    playerNames = (char **) malloc((numPlayers + 1) * sizeof(char *));
-    playerNames[0] = "me";
+    numPlayers = askNumber("How many players [1-5]? ", 1, 5, "");
     for (i = 0; i < numPlayers; i++) {
-        playerNames[i + 1] = getPlayerName(i);
+        getPlayerName(i, nameStorage[i]);
+        playerNames[i + 1] = nameStorage[i];
     }
+    numWorlds = askNumber("How many worlds [10-40]? ", 10, 40, "");
+    galaxyShape = askNumber("Which galaxy shape [1-5]? ", 1, 5,
+                            "1 spiral\r\n2 clusters\r\n3 ring\r\n4 scattered\r\n5 surprise me");
+    totalYears = askNumber("How many years in the game [10-99]? ", 10, 99, "");
+    defensiveShips = askYesNo("Do neutral worlds have defense [y/n]? ");
+    events = askYesNo("Should special events occur [y/n]? ");
 
-    // Get number of worlds.
-    numWorlds = getNumWorlds();
-
-    // Get number of totalYears.
-    totalYears = getYears();
-
-    // Get special events settings.
-    defensiveShips = getDefensive();
-    events = getEvents();
+    // Small galaxies have less space for warlords.
+    if (numWorlds < 20) {
+        numWarlords = askNumber("How many warlords [0-1]? ", 0, 1, "");
+    } else if (numWorlds < 30) {
+        numWarlords = askNumber("How many warlords [0-2]? ", 0, 2, "");
+    } else {
+        numWarlords = askNumber("How many warlords [0-3]? ", 0, 3, "");
+    }
+    initWarlords(numWarlords > 0 && askYesNo("Are they active from the start [y/n]? "));
 }
 
 /**
- * Calculates the distance between two planets given by their indices in the galaxy struct.
+ * Calculates the years a fleet needs between two worlds.
  *
- * @param planetAIdx
- * @param planetBIdx
- * @return
+ * @param worldA - Index of first world.
+ * @param worldB - Index of second world.
+ * @return - Returns at least one year.
  */
-unsigned calcDistance(unsigned planetAIdx, unsigned planetBIdx) {
-    int xDistance;
-    int yDistance;
-    unsigned absXDistance;
-    unsigned absYDistance;
-    xDistance = galaxy[planetAIdx]->x - galaxy[planetBIdx]->x;
-    absXDistance = (xDistance >= 0 ? xDistance : -xDistance);
-    yDistance = galaxy[planetAIdx]->y - galaxy[planetBIdx]->y;
-    absYDistance = (yDistance >= 0 ? yDistance : -yDistance);
-    return absXDistance + absYDistance;
+unsigned calcTravelTime(unsigned worldA, unsigned worldB) {
+    unsigned spaceShipSpeed = 2;
+    unsigned travelTime;
+
+    if (galaxy[worldA].special == WORMHOLE || galaxy[worldB].special == WORMHOLE) {
+        spaceShipSpeed = 4;
+    }
+    travelTime = calcDistance(worldA, worldB) / spaceShipSpeed;
+    return travelTime < 1 ? 1 : travelTime;
+}
+
+/**
+ * Sends a fleet and removes its ships from the origin.
+ *
+ * @param player - Owner of the fleet.
+ * @param origin - Index of the origin.
+ * @param dest - Index of the destination.
+ * @param ships - Number of ships.
+ */
+void addMission(unsigned player, unsigned origin, unsigned dest, unsigned ships) {
+    mission *newMission = &missions[numMissions];
+    newMission->arrival = year + calcTravelTime(origin, dest);
+    newMission->player = player;
+    newMission->dest = dest;
+    newMission->ships = ships;
+    numMissions++;
+    galaxy[origin].ships -= ships;
+}
+
+/**
+ * Checks if an empire still has worlds or fleets.
+ *
+ * @param owner - Player or warlord.
+ * @return - Returns 1 if it does.
+ */
+unsigned char isAlive(unsigned char owner) {
+    unsigned i;
+    for (i = 0; i < numWorlds; i++) {
+        if (galaxy[i].owner == owner) {
+            return 1;
+        }
+    }
+    for (i = 0; i < numMissions; i++) {
+        if (missions[i].player == owner) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Says goodbye to defeated players and checks if the war is decided.
+ *
+ * @return - Returns 1 if there is nobody left to fight.
+ */
+unsigned char isDecided() {
+    unsigned char i;
+    unsigned char numHumans = 0;
+    unsigned char numEmpires = 0;
+
+    for (i = 1; i < NUM_OWNERS; i++) {
+        if (isAlive(i)) {
+            numEmpires++;
+            numHumans += IS_HUMAN(i);
+        } else if (i <= numPlayers && !defeated[i]) {
+            defeated[i] = 1;
+            showMessage("Farewell, admiral", playerNames[i], "You are defeated!", SOUND_EXPLOSION);
+        }
+    }
+    if (numEmpires > 1) {
+        contested = 1;
+    }
+    return numHumans == 0 || (contested && numEmpires == 1 && !warlordsAsleep());
 }
 
 /**
  * Iterates all players and retrieves mission inputs and adds them to mission table.
  */
 void retrieveInputsFromAllPlayers() {
-    int i;
-    unsigned timeToArrival;
-    unsigned spaceShipSpeed = 2;
-    unsigned playerSequence[5];
-    mission *newMission;
+    unsigned char i, player;
+    unsigned playerSequence[MAX_PLAYERS];
+    unsigned char wasActive = warlordsActive;
 
-    // retrieved inputs from player: [playerIter, origin, destination, nShips].
+    // retrieved inputs from player: [origin, destination, nShips].
     int *playerInputs;
 
     // Create randomized player sequence.
     for (i = 0; i < numPlayers; i++) {
-        playerSequence[i] = i;
+        playerSequence[i] = i + 1;
     }
     shuffle(playerSequence, numPlayers);
 
     // Retrieve missions of all players.
     for (i = 0; i < numPlayers; i++) {
-        while (1) {
-            playerInputs = retrieveInputs(playerSequence[i] + 1, playerNames[1 + playerSequence[i]], galaxy, numWorlds);
+        player = playerSequence[i];
+        while (!defeated[player]) {
+            playerInputs = retrieveInputs(player);
 
             // Player ended the turn.
-            if (playerInputs[1] == -1) {
+            if (playerInputs[0] == -1) {
                 break;
             }
 
-            // Calculate arrival time, every trip takes at least one year.
-            timeToArrival = calcDistance(playerInputs[1], playerInputs[2]) / spaceShipSpeed;
-            if (timeToArrival < 1) {
-                timeToArrival = 1;
-            }
-
             // Reject orders that cannot be executed, the player can continue the turn.
-            if (year + timeToArrival > totalYears) {
-                displayRejectedOrder("Arrives too late!");
-                continue;
+            if (year + calcTravelTime(playerInputs[0], playerInputs[1]) > totalYears) {
+                showMessage("Order rejected!", "Arrives too late!", "", SOUND_ERROR);
+            } else if (numMissions == MAX_MISSIONS) {
+                showMessage("Order rejected!", "Too many fleets!", "", SOUND_ERROR);
+            } else {
+                addMission(player, playerInputs[0], playerInputs[1], playerInputs[2]);
+                updateTable();
             }
-            if (numMissions == MAX_MISSIONS) {
-                displayRejectedOrder("Too many fleets!");
-                continue;
-            }
-
-            // Add to mission table and remove the ships from their origin.
-            newMission = &missions[numMissions];
-            newMission->arrival = year + timeToArrival;
-            newMission->player = playerInputs[0];
-            newMission->dest = playerInputs[2];
-            newMission->ships = playerInputs[3];
-            numMissions++;
-            galaxy[playerInputs[1]]->ships -= playerInputs[3];
         }
+    }
+
+    // A single player continues without enemies when the warlords are turned off.
+    if (wasActive && !warlordsActive) {
+        contested = 0;
     }
 }
 
@@ -355,19 +258,15 @@ void retrieveInputsFromAllPlayers() {
  * <p>Missions still in transit are moved to the front of the table, which keeps the order they were given in.
  */
 void evaluateMissions() {
-    unsigned player, dest, nShips;
+    unsigned char player, dest;
+    unsigned nShips;
     unsigned i;
     unsigned numInTransit = 0;
-
-    // Trigger supernova randomly with probability at x%.
-    unsigned probSupernova = 5;
 
     for (i = 0; i < numMissions; i++) {
         // Keep missions that are still travelling.
         if (missions[i].arrival != year) {
-            if (i != numInTransit) {
-                missions[numInTransit] = missions[i];
-            }
+            missions[numInTransit] = missions[i];
             numInTransit++;
             continue;
         }
@@ -377,22 +276,26 @@ void evaluateMissions() {
         nShips = missions[i].ships;
 
         // Let supernova occur randomly.
-        if (events == 1 && rand() % 100 < probSupernova) {
-            supernova(dest, nShips, player, playerNames);
-            continue;
+        if (events) {
+            nShips = passSupernova(player, dest, nShips);
+            if (nShips == 0) {
+                continue;
+            }
         }
 
         // Either reinforcements or a fight occurs.
-        if (galaxy[dest]->owner == player) {
-            galaxy[dest]->ships += nShips;
-            displayReinforcements(player, dest, nShips);
+        if (galaxy[dest].owner == player) {
+            galaxy[dest].ships += nShips;
+            if (IS_HUMAN(player)) {
+                displayReinforcements(player, dest, nShips);
+            }
         } else {
-            simulateFight(galaxy, playerNames, dest, player, nShips);
+            simulateFight(dest, player, nShips);
         }
 
         // Update table on what's happening.
-        updateTable(galaxy, numWorlds);
-        updateMap(galaxy, numWorlds);
+        updateTable();
+        updateMap();
     }
     numMissions = numInTransit;
 }
@@ -401,60 +304,32 @@ void evaluateMissions() {
  * Updates the ships on all worlds in the galaxy array due to their production capabilities.
  */
 void updateProduction() {
-    // Loop variables.
-    int i;
-
-    // Let whole galaxy produce its ships.
+    unsigned char i;
     for (i = 0; i < numWorlds; i++) {
-        if (defensiveShips || galaxy[i]->owner != 0) {
-            galaxy[i]->ships += galaxy[i]->prod;
+        if (defensiveShips || galaxy[i].owner != 0) {
+            galaxy[i].ships += galaxy[i].prod;
         }
     }
-}
-
-/**
- * Allocates memory for the galaxy.
- */
-void allocateGalaxyMemory() {
-    int i,j;
-    galaxy = (world **) malloc(numWorlds * sizeof(world *));
-    if (galaxy == NULL) {
-        // Handle memory allocation error
-        exit(1);
-    }
-    for (i = 0; i < numWorlds; i++) {
-        galaxy[i] = (world *) calloc(1, sizeof(world));
-        if (galaxy[i] == NULL) {
-            // Handle memory allocation error
-            for (j = 0; j < i; j++) {
-                free(galaxy[j]);
-            }
-            free(galaxy);
-            exit(1);
-        }
-    }
-}
-
-/**
- * Frees the memory of the galaxy.
- */
-void freeGalaxyMemory() {
-    int i;
-    for (i = 0; i < numWorlds; i++) {
-        free(galaxy[i]);
-    }
-    free(galaxy);
 }
 
 /**
  * Main galactic empire game logic.
+ *
+ * @return - Returns 1 if another game should be played.
  */
-void game() {
-    // Plot start screen.
+unsigned char game() {
+    year = 0;
+    numMissions = 0;
+    contested = 0;
+    memset(defeated, 0, sizeof(defeated));
+
+    // Plot start screen and explain the game.
     startScreen();
+    showRules();
 
     // Handle initial questions.
     initGameInputs();
+    stopMusic();
 
     // Seed with the timing of the key presses: free running CIA timer and jiffy clock.
     srand(PEEKW(0xDC04) ^ ((unsigned) PEEK(0xA2) << 8));
@@ -463,44 +338,47 @@ void game() {
     initGameGraphics();
 
     // Generate galaxy and update until map acceptance.
-    updateYear(year);
+    updateYear();
     do {
-        allocateGalaxyMemory();
-        clearMap();
         generateGalaxy();
-        updateTable(galaxy, numWorlds);
-        updateMap(galaxy, numWorlds);
-        if(mapAcceptance()){
-            break;
-        }
-        freeGalaxyMemory();
-    } while (1);
+        createWorldCharacters();
+        clearMap();
+        clearTable();
+        updateTable();
+        updateMap();
+    } while (!mapAcceptance());
 
     // Play the game until running out of years, fleets arriving in the last year still count.
     while (1) {
+        launchBan = 0;
+        wakeWarlords();
+
         // Fight & Updates Production mechanics of ships that should reach their destination in that year.
         evaluateMissions();
+        if (events && year > 0) {
+            triggerEvent();
+        }
 
         // Update planets with their production.
         updateProduction();
+        updateTable();
+        updateMap();
 
-        // Update map based on state, in the first round special treatment.
-        updateTable(galaxy, numWorlds);
-        updateMap(galaxy, numWorlds);
-
-        if (year >= totalYears) {
+        if (isDecided() || year >= totalYears) {
             break;
         }
 
         // Retrieve inputs of all players.
-        retrieveInputsFromAllPlayers();
+        if (!launchBan) {
+            retrieveInputsFromAllPlayers();
+            playWarlords();
+        }
         year++;
-        updateYear(year);
-        updateTable(galaxy, numWorlds); // TODO: also show ships in transit?
+        updateYear();
     }
 
     // Final screen and award ceremony.
-    awardCeremony();
+    return awardCeremony();
 }
 
 
@@ -515,29 +393,18 @@ void game() {
  * @return Returns SUCCESS in case of completed game or FAILURE in case or errors.
  */
 int main() {
-    // Loop variables.
-    int i;
-
     // Save the previous color to reset later on.
     unsigned char prevBorder, prevTextColor, prevBackgroundColor;
 
     // Set the colors for the start screen.
-    prevBorder = bordercolor(COLOR_GREEN);
-    prevBackgroundColor = bgcolor(COLOR_GREEN);
-    prevTextColor = textcolor(COLOR_WHITE);
+    prevBorder = bordercolor(backgroundColor);
+    prevBackgroundColor = bgcolor(backgroundColor);
+    prevTextColor = textcolor(textColor);
+    initCharset();
+    initSound();
 
     // Call main game function.
-    game();
-
-    // Free globally allocated variables, name 0 is a constant.
-    for (i = 1; i < (numPlayers + 1); i++) {
-        free(playerNames[i]);
-    }
-    free(playerNames);
-    for (i = 0; i < numWorlds; i++) {
-        free(galaxy[i]);
-    }
-    free(galaxy);
+    while (game());
 
     // Reset the colors.
     bordercolor(prevBorder);
@@ -545,7 +412,7 @@ int main() {
     textcolor(prevTextColor);
 
     // Clear screen and finish.
-    clrscr();
-    printf("done.\n");
+    resetCharset();
+    cputs("done.");
     return EXIT_SUCCESS;
 }

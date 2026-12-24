@@ -1,9 +1,6 @@
-#include <stdio.h>
 #include <stdlib.h>
-#include <cc65.h>
+#include <string.h>
 #include <conio.h>
-#include <ctype.h>
-#include <unistd.h>
 #include "graphics.h"
 #include "../main.h"
 #include "map.h"
@@ -15,23 +12,23 @@
 
 
 /**
- * Updates the map with the current galaxy state.
+ * Returns the owner of a world as far as the players know.
  *
- * @param galaxy - Current state of galaxy.
- * @param numWorlds - Number of overall worlds.
+ * @param index - Index of the world.
+ * @return - Returns the owner, undiscovered warlords look neutral.
  */
-void updateMap(world **galaxy, unsigned numWorlds) {
-    // Loop variable.
-    int i;
+unsigned char visibleOwner(unsigned char index) {
+    unsigned char owner = galaxy[index].owner;
+    return (IS_WARLORD(owner) && !galaxy[index].known) ? 0 : owner;
+}
 
-    // Place to be updated worlds on map.
+/**
+ * Updates the map with the current galaxy state.
+ */
+void updateMap() {
+    unsigned char i;
     for (i = 0; i < numWorlds; i++) {
-        // Differentiate between small and capital letters.
-        if (i < 20) {
-            placeColoredLetter(galaxy[i]->x, galaxy[i]->y, i + 65, galaxy[i]->owner);
-        } else {
-            placeColoredLetter(galaxy[i]->x, galaxy[i]->y, i + 173, galaxy[i]->owner);
-        }
+        placeChar(galaxy[i].x, galaxy[i].y, CHAR_WORLD + i, playerColors[visibleOwner(i)]);
     }
 }
 
@@ -39,32 +36,15 @@ void updateMap(world **galaxy, unsigned numWorlds) {
  * Clears the map completely of entries.
  */
 void clearMap() {
-    // Loop variables.
-    int i, j;
+    unsigned char i;
+    unsigned offset = 41;
 
-    // Draw map grid.
-    for (i = 0; i < mapNLinesHorizontal; ++i) {
-        // x
-        for (j = 0; j < mapNLinesVertical; ++j) {
-            if (j == 0 && i == 0) {
-                cputcxy(j, i, CH_ULCORNER);
-            } else if (j == mapNLinesVertical - 1 && i == 0) {
-                cputcxy(j, i, CH_URCORNER);
-            } else if (i == 0) {
-                cputcxy(j, i, CH_TTEE);
-            } else if (i == mapNLinesHorizontal - 1 && j == 0) {
-                cputcxy(j, i, CH_LLCORNER);
-            } else if (i == mapNLinesHorizontal - 1 && j == mapNLinesVertical - 1) {
-                cputcxy(j, i, CH_LRCORNER);
-            } else if (j == 0) {
-                cputcxy(j, i, CH_LTEE);
-            } else if (i == mapNLinesHorizontal - 1) {
-                cputcxy(j, i, CH_BTEE);
-            } else if (j == mapNLinesVertical - 1) {
-                cputcxy(j, i, CH_RTEE);
-            } else {
-                cputcxy(j, i, CH_CROSS);
-            }
-        }
+    for (i = 1; i < MAP_SIZE - 1; i++) {
+        memset(SCREEN + offset, CHAR_SPACE, MAP_SIZE - 2);
+        memset(COLORS + offset, COLOR_GRAY1, MAP_SIZE - 2);
+        offset += 40;
+    }
+    for (i = 0; i < 24; i++) {
+        placeChar(1 + rand() % (MAP_SIZE - 2), 1 + rand() % (MAP_SIZE - 2), CHAR_STAR + (i & 1), COLOR_GRAY1);
     }
 }

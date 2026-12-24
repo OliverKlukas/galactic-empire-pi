@@ -1,11 +1,9 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <cc65.h>
 #include <conio.h>
 #include <ctype.h>
-#include <unistd.h>
 #include "graphics.h"
 #include "questions.h"
+#include "../utils/input.h"
+#include "../utils/sound.h"
 
 
 /*****************************************************************************/
@@ -14,61 +12,108 @@
 
 
 /**
- * Clears a line at given coordinate y.
- *
- * @param y - Line that should be cleared 0 - maxY.
+ * Prints a question on an empty screen.
  */
-void clearLine(unsigned y) {
-    gotoxy(0, y);
-    cclear(maxX);
+static void startQuestion(char *question) {
+    clrscr();
+    cputs(question);
+    showCursor(1);
 }
 
 /**
- * Retrieves the desired number of players.
- *
- * <p>Maximum number is 5.
- *
- * @return - Returns number of players.
+ * Warns the player about a wrong input.
  */
-unsigned getNumPlayers() {
-    unsigned numPlayer = 0;
+static void warn(char *warning) {
+    playSound(SOUND_ERROR);
+    textcolor(COLOR_LIGHTRED);
+    cputsxy(0, 2, warning);
+    textcolor(textColor);
+    pause(90);
+    cclearxy(0, 2, 40);
+}
+
+/**
+ * Asks for a number.
+ *
+ * @param question - Question that is shown.
+ * @param min - Smallest number allowed.
+ * @param max - Largest number allowed, up to 99.
+ * @param help - Further explanation or an empty string.
+ * @return - Returns the number.
+ */
+unsigned askNumber(char *question, unsigned min, unsigned max, char *help) {
+    unsigned number = 0;
+    unsigned char numDigits = 0;
+    unsigned char maxDigits = max > 9 ? 2 : 1;
+    unsigned char x;
     char input;
 
-    // Clear screen and go to start.
-    clrscr();
+    startQuestion(question);
+    x = wherex();
+    cputsxy(0, 4, help);
 
-    // Input question.
-    cputs("How many players [1-5]? ");
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
-    do {
-        input = cgetc();
-        if (isdigit(input)) {
-            // Check if input is a valid number.
-            cputcxy(24, 0, input);
-            numPlayer = input - '0';
-        } else if (input == CH_DEL) {
-            // Delete current input number.
-            cclearxy(24, 0, 1);
-            gotoxy(24, 0);
-            numPlayer = 0;
-        } else if (input == CH_ENTER && numPlayer > 0 && numPlayer < 6) {
-            // No further input is expected.
-            cursor(0);
-        } else {
-            // Warn player if wrong input format.
-            cputsxy(0, 2, "The number of players needs to be 1-5!");
-            sleep(2);
-            clearLine(2);
-            cclearxy(24, 0, 1);
-            gotoxy(24, 0);
-            input = ' ';
+    // Retrieve digits till enter is hit.
+    while (1) {
+        gotoxy(x + numDigits, 0);
+        input = getKey();
+        playSound(SOUND_KEY);
+        if (isdigit(input) && numDigits < maxDigits) {
+            cputcxy(x + numDigits, 0, input);
+            number = number * 10 + input - '0';
+            numDigits++;
+        } else if (input == CH_DEL && numDigits > 0) {
+            numDigits--;
+            number /= 10;
+            cclearxy(x + numDigits, 0, 1);
+        } else if (input == CH_ENTER) {
+            if (numDigits > 0 && number >= min && number <= max) {
+                break;
+            }
+            warn("Please enter one of these numbers!");
+            cclearxy(x, 0, numDigits);
+            numDigits = 0;
+            number = 0;
         }
-    } while (input != CH_ENTER);
-    return numPlayer;
+    }
+    showCursor(0);
+    return number;
+}
+
+/**
+ * Asks a yes or no question.
+ *
+ * @param question - Question that is shown.
+ * @return - Returns 1 for yes and 0 for no.
+ */
+unsigned char askYesNo(char *question) {
+    unsigned char x, y;
+    char input;
+    char answer = 0;
+
+    if (*question) {
+        startQuestion(question);
+    }
+    showCursor(1);
+    x = wherex();
+    y = wherey();
+
+    // Retrieve answer till enter is hit.
+    while (1) {
+        gotoxy(answer ? x + 1 : x, y);
+        input = getKey();
+        playSound(SOUND_KEY);
+        if (input == 'y' || input == 'n') {
+            cputcxy(x, y, input);
+            answer = input;
+        } else if (input == CH_DEL) {
+            cclearxy(x, y, 1);
+            answer = 0;
+        } else if (input == CH_ENTER && answer) {
+            break;
+        }
+    }
+    showCursor(0);
+    return answer == 'y';
 }
 
 /**
@@ -76,334 +121,35 @@ unsigned getNumPlayers() {
  *
  * <p>Only names with 3 letters are accepted.
  *
- * @player - Number of player.
- * @return - Returns the name of the Player as string.
+ * @param player - Number of player.
+ * @param name - Where to store the name.
  */
-char *getPlayerName(unsigned player) {
-    int numChars = 0;
+void getPlayerName(unsigned player, char *name) {
+    unsigned char numChars = 0;
     char input;
-    char *name = malloc(4 * sizeof(char));
 
-    // Clear screen and go to start.
-    clrscr();
+    startQuestion("");
+    cprintf("Player number %u is? ", player + 1);
 
-    // Plot the question.
-    cprintf("Player number %d is? ", player + 1);
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve player name.
-    do {
-        input = cgetc();
-        switch (input) {
-            case CH_ENTER:
-                // Check if three chars have been inputted.
-                if (numChars != 3) {
-                    // Warn player if wrong input format.
-                    cputsxy(0, 2, "Name needs to be 3 letters!");
-                    sleep(2);
-                    clearLine(2);
-                    gotoxy(20 + numChars, 0);
-                    input = ' ';
-                } else {
-                    cursor(0);
-                }
+    // Retrieve letters till enter is hit.
+    while (1) {
+        gotoxy(20 + numChars, 0);
+        input = getKey();
+        playSound(SOUND_KEY);
+        if (isalpha(input) && numChars < 3) {
+            cputcxy(20 + numChars, 0, input);
+            name[numChars] = input;
+            numChars++;
+        } else if (input == CH_DEL && numChars > 0) {
+            numChars--;
+            cclearxy(20 + numChars, 0, 1);
+        } else if (input == CH_ENTER) {
+            if (numChars == 3) {
                 break;
-            case CH_DEL:
-                // Delete last character.
-                switch (numChars) {
-                    case 1:
-                        cclearxy(20, 0, 1);
-                        gotoxy(20, 0);
-                        numChars--;
-                        break;
-                    case 2:
-                        cclearxy(21, 0, 1);
-                        gotoxy(21, 0);
-                        numChars--;
-                        break;
-                    case 3:
-                        cclearxy(22, 0, 1);
-                        gotoxy(22, 0);
-                        numChars--;
-                }
-                break;
-            default:
-                // Check if input is valid
-                if (numChars < 3 && ((input >= 'a' && input <= 'z') || (input >= 'A' && input <= 'Z'))) {
-                    name[numChars] = input;
-                    cputcxy(20 + numChars, 0, input);
-                    numChars++;
-                } else {
-                    // Warn player if wrong input format.
-                    cputsxy(0, 2, "Name needs to be 3 letters!");
-                    sleep(2);
-                    clearLine(2);
-                    gotoxy(20 + numChars, 0);
-                }
+            }
+            warn("Name needs to be 3 letters!");
         }
-    } while (input != CH_ENTER);
-
-    // Insert terminal symbol for string.
+    }
     name[3] = '\0';
-    return name;
-}
-
-/**
- * Retrieves the desired number of worlds.
- *
- * <p>Number of worlds needs to be between 10 and 40.
- *
- * @return - Returns number of worlds.
- */
-unsigned getNumWorlds() {
-    unsigned numWorlds = 0;
-    unsigned numDigits = 0;
-    char input;
-
-    // Clear screen and go to start.
-    clrscr();
-
-    // Input question.
-    cputs("How many worlds [10-40]? ");
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
-    do {
-        input = cgetc();
-        if (isdigit(input)) {
-            // Differentiate per decimal place.
-            switch (numDigits) {
-                case 0:
-                    cputcxy(25, 0, input);
-                    numDigits++;
-                    numWorlds = 10 * (input - '0');
-                    break;
-                case 1:
-                    cputcxy(26, 0, input);
-                    numDigits++;
-                    numWorlds += input - '0';
-                    break;
-                default:
-                    cputsxy(0, 2, "The number of worlds needs to be 10-40!");
-                    sleep(2);
-                    clearLine(2);
-                    gotoxy(27, 0);
-            }
-        } else if (input == CH_DEL) {
-            // Delete current input number.
-            switch (numDigits) {
-                case 1:
-                    cclearxy(25, 0, 1);
-                    gotoxy(25, 0);
-                    numDigits = 0;
-                    numWorlds = 0;
-                    break;
-                case 2:
-                    cclearxy(26, 0, 1);
-                    gotoxy(26, 0);
-                    numDigits = 1;
-                    numWorlds = numWorlds - (numWorlds % 10);
-                    break;
-            }
-        } else if (input == CH_ENTER && numDigits == 2 && numWorlds > 9 && numWorlds < 41) {
-            // No further input is expected.
-            cursor(0);
-        } else {
-            // Warn player if wrong input format.
-            cputsxy(0, 2, "The number of worlds needs to be 10-40!");
-            sleep(2);
-            clearLine(2);
-
-            // Delete existing input.
-            cclearxy(25, 0, 2);
-
-            // Reset input field.
-            numWorlds = 0;
-            numDigits = 0;
-            gotoxy(25, 0);
-            input = ' ';
-        }
-    } while (input != CH_ENTER);
-    return numWorlds;
-}
-
-/**
- * Retrieves the desired number of years.
- *
- * <p>Number of years needs to be between 10 and 99.
- *
- * @return - Returns number of years.
- */
-unsigned getYears() {
-    unsigned numYears = 0;
-    unsigned numDigits = 0;
-    char input;
-
-    // Clear screen and go to start.
-    clrscr();
-
-    // Input question.
-    cputs("How many years in the game [10-99]? ");
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
-    do {
-        input = cgetc();
-        if (isdigit(input)) {
-            // Differentiate per decimal place.
-            switch (numDigits) {
-                case 0:
-                    cputcxy(36, 0, input);
-                    numDigits++;
-                    numYears = 10 * (input - '0');
-                    break;
-                case 1:
-                    cputcxy(37, 0, input);
-                    numDigits++;
-                    numYears += input - '0';
-                    break;
-                default:
-                    cputsxy(0, 2, "The number of years needs to be 10-99!");
-                    sleep(2);
-                    clearLine(2);
-                    gotoxy(38, 0);
-            }
-        } else if (input == CH_DEL) {
-            // Delete current input number.
-            switch (numDigits) {
-                case 1:
-                    cclearxy(36, 0, 1);
-                    gotoxy(36, 0);
-                    numDigits = 0;
-                    numYears = 0;
-                    break;
-                case 2:
-                    cclearxy(37, 0, 1);
-                    gotoxy(37, 0);
-                    numDigits = 1;
-                    numYears = numYears - (numYears % 10);
-                    break;
-            }
-        } else if (input == CH_ENTER && numDigits == 2 && numYears > 0 && numYears < 100) {
-            // No further input is expected.
-            cursor(0);
-        } else {
-            // Warn player if wrong input format.
-            cputsxy(0, 2, "The number of years needs to be 10-99!");
-            sleep(2);
-            clearLine(2);
-
-            // Delete existing input.
-            cclearxy(36, 0, 2);
-
-            // Reset input field.
-            numYears = 0;
-            numDigits = 0;
-            gotoxy(36, 0);
-            input = ' ';
-        }
-    } while (input != CH_ENTER);
-    return numYears;
-}
-
-/**
- * Retrieve if defensive ships should be build on pirate planets.
- *
- * @return - Returns 1 for true or 0 for false.
- */
-unsigned getDefensive() {
-    unsigned answer = 2;
-    char input;
-
-    // Clear screen and go to start.
-    clrscr();
-
-    // Input question.
-    cputs("Do neutral worlds have defense [y/n]? ");
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
-    do {
-        input = cgetc();
-        switch (input) {
-            case 'y':
-                cputcxy(38, 0, input);
-                answer = 1;
-                break;
-            case 'n':
-                cputcxy(38, 0, input);
-                answer = 0;
-                break;
-            case CH_DEL:
-                // Delete current answer.
-                cclearxy(38, 0, 1);
-                gotoxy(38, 0);
-                answer = 2;
-                break;
-            case CH_ENTER:
-                // Check if answer was entered.
-                if (answer == 2) {
-                    input = ' ';
-                } else {
-                    cursor(0);
-                }
-        }
-    } while (input != CH_ENTER);
-    return answer;
-}
-
-/**
-* Retrieve if special events should occur.
- *
- * @return - Returns 1 for true or 0 for false.
-*/
-unsigned getEvents() {
-    unsigned answer = 2;
-    char input;
-
-    // Clear screen and go to start.
-    clrscr();
-
-    // Input question.
-    cputs("Should special events occur [y/n]? ");
-
-    // Enable input cursor.
-    cursor(1);
-
-    // Retrieve number of players till enter is hit.
-    do {
-        input = cgetc();
-        switch (input) {
-            case 'y':
-                cputcxy(35, 0, input);
-                answer = 1;
-                break;
-            case 'n':
-                cputcxy(35, 0, input);
-                answer = 0;
-                break;
-            case CH_DEL:
-                // Delete current answer.
-                cclearxy(35, 0, 1);
-                gotoxy(35, 0);
-                answer = 2;
-                break;
-            case CH_ENTER:
-                // Check if answer was entered.
-                if (answer == 2) {
-                    input = ' ';
-                } else {
-                    cursor(0);
-                }
-        }
-    } while (input != CH_ENTER);
-    return answer;
+    showCursor(0);
 }
