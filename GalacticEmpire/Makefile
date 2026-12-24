@@ -18,7 +18,7 @@ PROGRAM :=
 # Path(s) to additional libraries required for linking the program
 # Use only if you don't want to place copies of the libraries in SRCDIR
 # Default: none
-LIBS    := graphics/graphics.c graphics/box.c graphics/map.c graphics/questions.c graphics/ranking.c graphics/startscreen.c graphics/table.c utils/queue.c utils/array.c
+LIBS    := graphics/graphics.c graphics/box.c graphics/map.c graphics/questions.c graphics/ranking.c graphics/startscreen.c graphics/table.c utils/array.c
 
 # Custom linker configuration file
 # Use only if you don't want to place it in SRCDIR
@@ -27,6 +27,7 @@ CONFIG  :=
 
 # Additional C compiler flags and options.
 # Default: none
+# Do not use -O with cc65 2.19: every variant corrupts the game map.
 CFLAGS  =
 
 # Additional assembler flags and options.
@@ -47,7 +48,7 @@ OBJDIR :=
 
 # Command used to run the emulator.
 # Default: depending on target platform. For default (c64) target: x64 -kernal kernal -VICIIdsize -autoload
-EMUCMD :=
+EMUCMD := x64sc -autostart
 
 # Optional commands used before starting the emulation process, and after finishing it.
 # Default: none

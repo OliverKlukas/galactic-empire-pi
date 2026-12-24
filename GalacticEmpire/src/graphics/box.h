@@ -27,6 +27,11 @@ int readNumber();
 int *retrieveInputs();
 
 /**
+ * Tells the player why an order was not accepted.
+ */
+void displayRejectedOrder(char *reason);
+
+/**
  * Displays reinforcements arriving at planets.
  */
 void displayReinforcements(unsigned playerIter, unsigned worldIter, unsigned nShips);

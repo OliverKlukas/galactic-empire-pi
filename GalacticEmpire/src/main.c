@@ -2,7 +2,8 @@
 #include <stdlib.h>
 #include <cc65.h>
 #include <conio.h>
-#include <time.h>
+#include <string.h>
+#include <peekpoke.h>
 #include "main.h"
 #include "graphics/graphics.h"
 #include "graphics/startscreen.h"
@@ -11,7 +12,6 @@
 #include "graphics/questions.h"
 #include "graphics/ranking.h"
 #include "graphics/table.h"
-#include "utils/queue.h"
 #include "utils/array.h"
 
 
@@ -29,7 +29,17 @@ int defensiveShips = 1;
 int events = 1;
 char **playerNames;
 world **galaxy;
-Queue **missionTable;
+
+// Fleets in transit. A fixed table, as one queue per year does not fit into C64 memory.
+#define MAX_MISSIONS 200
+typedef struct {
+    unsigned char arrival;  // year of arrival
+    unsigned char player;   // 1 - 5 players
+    unsigned char dest;     // index of destination world
+    unsigned ships;         // number of ships
+} mission;
+mission missions[MAX_MISSIONS];
+unsigned numMissions = 0;
 
 // Available planet locations.
 int availableLocations[400];
@@ -113,8 +123,14 @@ void generateGalaxy() {
     int i, j;
     unsigned planetIndex = numPlayers;
 
+    // Worlds that do not divide evenly go one each to the last players.
+    unsigned remainingWorlds = numWorlds % numPlayers;
+
     // Further scenario vars.
     unsigned totalProductionCapacity = maxProduction * (numWorlds / 2);
+
+    // Release locations of a previously generated galaxy.
+    memset(availableLocations, 0, sizeof(availableLocations));
 
     // Divide galaxy into spheres depending on player number.
     for (i = 0; i < numPlayers; i++) {
@@ -123,8 +139,8 @@ void generateGalaxy() {
     }
 
     // Account for not fitting world numbers.
-    if (((numWorlds / numPlayers) * numPlayers) < numWorlds) {
-        numWorldsPerSphere[numPlayers - 1] += 1;
+    for (i = 0; i < remainingWorlds; i++) {
+        numWorldsPerSphere[numPlayers - 1 - i] += 1;
     }
 
     // Build all player spheres.
@@ -241,10 +257,8 @@ void initGameInputs() {
 
     // Get player names.
     playerNames = (char **) malloc((numPlayers + 1) * sizeof(char *));
-    playerNames[0] = (char *) malloc(4 * sizeof(char));
     playerNames[0] = "me";
     for (i = 0; i < numPlayers; i++) {
-        playerNames[i + 1] = (char *) malloc(4 * sizeof(char));
         playerNames[i + 1] = getPlayerName(i);
     }
 
@@ -283,16 +297,13 @@ unsigned calcDistance(unsigned planetAIdx, unsigned planetBIdx) {
  */
 void retrieveInputsFromAllPlayers() {
     int i;
-    unsigned distance;
-    unsigned spaceShipSpeed = 2;
     unsigned timeToArrival;
-    unsigned *playerSequence = malloc(numPlayers * sizeof(unsigned));
+    unsigned spaceShipSpeed = 2;
+    unsigned playerSequence[5];
+    mission *newMission;
 
     // retrieved inputs from player: [playerIter, origin, destination, nShips].
     int *playerInputs;
-    for (i = 0; i < 4; i++) {
-        playerInputs[i] = -1;
-    }
 
     // Create randomized player sequence.
     for (i = 0; i < numPlayers; i++) {
@@ -305,57 +316,68 @@ void retrieveInputsFromAllPlayers() {
         while (1) {
             playerInputs = retrieveInputs(playerSequence[i] + 1, playerNames[1 + playerSequence[i]], galaxy, numWorlds);
 
+            // Player ended the turn.
             if (playerInputs[1] == -1) {
                 break;
             }
 
-            // Calculate distance and arrival time.
-            distance = calcDistance(playerInputs[1], playerInputs[2]);
-            timeToArrival = distance / spaceShipSpeed;
-            if (year + timeToArrival > totalYears) {
-                break;
-            } else if (timeToArrival < 1) {
+            // Calculate arrival time, every trip takes at least one year.
+            timeToArrival = calcDistance(playerInputs[1], playerInputs[2]) / spaceShipSpeed;
+            if (timeToArrival < 1) {
                 timeToArrival = 1;
             }
 
-            // Add to mission table: global player index.
-            enqueue(&missionTable[year + timeToArrival][0], playerInputs[0]);
+            // Reject orders that cannot be executed, the player can continue the turn.
+            if (year + timeToArrival > totalYears) {
+                displayRejectedOrder("Arrives too late!");
+                continue;
+            }
+            if (numMissions == MAX_MISSIONS) {
+                displayRejectedOrder("Too many fleets!");
+                continue;
+            }
 
-            // Add to mission table: destination index.
-            enqueue(&missionTable[year + timeToArrival][1], playerInputs[2]);
-
-            // Add to mission table: number of ships.
-            enqueue(&missionTable[year + timeToArrival][2], playerInputs[3]);
-
-            // Remove numShips from galaxy.
+            // Add to mission table and remove the ships from their origin.
+            newMission = &missions[numMissions];
+            newMission->arrival = year + timeToArrival;
+            newMission->player = playerInputs[0];
+            newMission->dest = playerInputs[2];
+            newMission->ships = playerInputs[3];
+            numMissions++;
             galaxy[playerInputs[1]]->ships -= playerInputs[3];
         }
     }
-
-    // Free allocated storage.
-    free(playerSequence);
 }
 
 /**
- * Evaluates the mission array, triggers reinforcements and fights.
+ * Evaluates all missions arriving this year, triggers reinforcements and fights.
+ *
+ * <p>Missions still in transit are moved to the front of the table, which keeps the order they were given in.
  */
 void evaluateMissions() {
-    int player, dest, nShips;
-    int i;
+    unsigned player, dest, nShips;
+    unsigned i;
+    unsigned numInTransit = 0;
 
     // Trigger supernova randomly with probability at x%.
     unsigned probSupernova = 5;
-    unsigned superOccurrence;
 
-    // Latest input from mission table.
-    for (i = 0; i < missionTable[year][0].size; i++) {
-        player = dequeue(&missionTable[year][0]);
-        dest = dequeue(&missionTable[year][1]);
-        nShips = dequeue(&missionTable[year][2]);
+    for (i = 0; i < numMissions; i++) {
+        // Keep missions that are still travelling.
+        if (missions[i].arrival != year) {
+            if (i != numInTransit) {
+                missions[numInTransit] = missions[i];
+            }
+            numInTransit++;
+            continue;
+        }
+
+        player = missions[i].player;
+        dest = missions[i].dest;
+        nShips = missions[i].ships;
 
         // Let supernova occur randomly.
-        superOccurrence = rand() % 100;
-        if (events == 1 && superOccurrence < (probSupernova - 1)) {
+        if (events == 1 && rand() % 100 < probSupernova) {
             supernova(dest, nShips, player, playerNames);
             continue;
         }
@@ -372,31 +394,7 @@ void evaluateMissions() {
         updateTable(galaxy, numWorlds);
         updateMap(galaxy, numWorlds);
     }
-
-    // Free mission table of passed year.
-    free(missionTable[year]);   // TODO: there might be leaking memory with the array of the queue.
-}
-
-/**
- * Initializes the mission table that holds all player game missions.
- */
-void initializeMissionTable() {
-    int i, j;
-
-    // Maximum number of missions per year due to C64 memory restrictions.
-    int capacity = 100;
-
-    // Iteratively allocate mission table.
-    missionTable = (Queue **) malloc(totalYears * sizeof(Queue *));
-    for (i = 0; i < totalYears; ++i) {
-        missionTable[i] = (Queue *) malloc(3 * sizeof(Queue));
-        for (j = 0; j < 3; ++j) {
-            missionTable[i][j].capacity = capacity;
-            missionTable[i][j].front = missionTable[i][j].size = 0;
-            missionTable[i][j].rear = capacity - 1;
-            missionTable[i][j].array = (int *) malloc(missionTable[i][j].capacity * sizeof(int));
-        }
-    }
+    numMissions = numInTransit;
 }
 
 /**
@@ -458,15 +456,15 @@ void game() {
     // Handle initial questions.
     initGameInputs();
 
-    // Initialize mission matrix that manages trips.
-    initializeMissionTable();
+    // Seed with the timing of the key presses: free running CIA timer and jiffy clock.
+    srand(PEEKW(0xDC04) ^ ((unsigned) PEEK(0xA2) << 8));
 
     // Initialize everything that shouldn't be changed on the map.
     initGameGraphics();
 
     // Generate galaxy and update until map acceptance.
     updateYear(year);
-    do { // TODO: after about 10 new generations, the game freezes, probably memory or cpu related.
+    do {
         allocateGalaxyMemory();
         clearMap();
         generateGalaxy();
@@ -478,8 +476,8 @@ void game() {
         freeGalaxyMemory();
     } while (1);
 
-    // Play the game until running out of years.
-    while (year <= totalYears) { // TODO: check game mechanics, balancing and memory issues.
+    // Play the game until running out of years, fleets arriving in the last year still count.
+    while (1) {
         // Fight & Updates Production mechanics of ships that should reach their destination in that year.
         evaluateMissions();
 
@@ -489,6 +487,10 @@ void game() {
         // Update map based on state, in the first round special treatment.
         updateTable(galaxy, numWorlds);
         updateMap(galaxy, numWorlds);
+
+        if (year >= totalYears) {
+            break;
+        }
 
         // Retrieve inputs of all players.
         retrieveInputsFromAllPlayers();
@@ -524,18 +526,14 @@ int main() {
     prevBackgroundColor = bgcolor(COLOR_GREEN);
     prevTextColor = textcolor(COLOR_WHITE);
 
-    // Seed the random numbers arbitrary.
-    srand(time(0)); // TODO: this returns always 0, can we use pid to seed in vice?
-
     // Call main game function.
     game();
 
-    // Free globally allocated variables.
-    for (i = 0; i < (numPlayers + 1); i++) {
+    // Free globally allocated variables, name 0 is a constant.
+    for (i = 1; i < (numPlayers + 1); i++) {
         free(playerNames[i]);
     }
     free(playerNames);
-    free(missionTable);
     for (i = 0; i < numWorlds; i++) {
         free(galaxy[i]);
     }

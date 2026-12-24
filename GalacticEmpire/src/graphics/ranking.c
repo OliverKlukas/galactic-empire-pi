@@ -24,7 +24,7 @@
 void printCeremony(unsigned numPlayer, char **playerNames, unsigned *galaxyProduction, unsigned *numberShips) {
     // Loop variables.
     int i;
-    char input;
+    char input = 0;
 
     // Clear screen.
     clrscr();
@@ -41,7 +41,7 @@ void printCeremony(unsigned numPlayer, char **playerNames, unsigned *galaxyProdu
     // Iterate over players.
     for (i = 0; i < numPlayer; i++) {
         gotoxy(0, 4 + i);
-        cprintf("%d.      %s       %d      %d", i + 1, playerNames[i+1], galaxyProduction[i], numberShips[i]);
+        cprintf("%d.      %s       %u      %u", i + 1, playerNames[i+1], galaxyProduction[i], numberShips[i]);
     }
 
     // Wait for f before finishing.

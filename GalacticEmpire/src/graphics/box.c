@@ -26,13 +26,16 @@ void clearTextIOField() {
  * Converts planet letter 'a', 'b' etc to index in galaxy struct 0 1 2.
  *
  * @param planetLetter Char planet letter, e.g. 'a', 'b'
- * @return Returns index in galaxy struct 0 1 2.
+ * @return Returns index in galaxy struct 0 1 2 or -1 if there is no such planet.
  */
 int convertPlanetLetterToNumberIndex(char planetLetter) {
-    if (planetLetter > 85) {
-        return planetLetter - 173;
+    if (planetLetter >= 'a' && planetLetter <= 't') {
+        return planetLetter - 'a';
     }
-    return planetLetter - 65;
+    if (planetLetter >= 'A' && planetLetter <= 'T') {
+        return planetLetter - 'A' + 20;
+    }
+    return -1;
 }
 
 /**
@@ -91,7 +94,7 @@ int readNumber() {
     int i;
     int readDigits[5] = {0, 0, 0, 0, 0};
     int multiplyBy[5] = {10000, 1000, 100, 10, 1};
-    int number = 0;
+    long number = 0;
     int nZerosReadIn = 0;
     char readChar;
     unsigned numChars = 0;
@@ -111,9 +114,9 @@ int readNumber() {
                     // calc remaining zeros in read digits to convert to int number
                     nZerosReadIn = 5 - numChars;
                     for (i = 0; i < 5 - nZerosReadIn; ++i) {
-                        number += multiplyBy[i + nZerosReadIn] * readDigits[i];
+                        number += (long) multiplyBy[i + nZerosReadIn] * readDigits[i];
                     }
-                    if (number == 0) {
+                    if (number == 0 || number > 32767) {
                         return -1;
                     } else {
                         return number;
@@ -168,6 +171,7 @@ int *retrieveInputs(int playerIter, char* playerName, world **galaxy, int numWor
                 cputsxy(textLine1X, textLine1Y, "Wrong input!");
                 sleep(2);
                 clearTextIOField();
+                origin = -1;
             } else if (origin == -2) {
                 clearTextIOField();
                 cputsxy(textLine1X, textLine1Y, "Cancelled!");
@@ -203,11 +207,12 @@ int *retrieveInputs(int playerIter, char* playerName, world **galaxy, int numWor
             cputsxy(textLine2X, textLine2Y, "Destination ?");
 
             destination = readSinglePlanetLetter();
-            if (destination == -1 || destination > numWorlds - 1) {
+            if (destination == -1 || destination == -3 || destination > numWorlds - 1) {
                 clearTextIOField();
                 cputsxy(textLine1X, textLine1Y, "Wrong input!");
                 sleep(2);
                 clearTextIOField();
+                destination = -1;
             } else if (destination == -2) {
                 clearTextIOField();
                 cputsxy(textLine1X, textLine1Y, "Cancelled!");
@@ -280,6 +285,19 @@ int *retrieveInputs(int playerIter, char* playerName, world **galaxy, int numWor
 }
 
 /**
+ * Tells the player why an order was not accepted.
+ *
+ * @param reason - Explanation with a maximum of 18 characters.
+ */
+void displayRejectedOrder(char *reason) {
+    clearTextIOField();
+    cputsxy(textLine1X, textLine1Y, "Order rejected!");
+    cputsxy(textLine2X, textLine2Y, reason);
+    sleep(2);
+    clearTextIOField();
+}
+
+/**
  * Displays reinforcements arriving at planets.
  *
  * @param playerIter
@@ -297,7 +315,7 @@ void displayReinforcements(unsigned playerIter, unsigned worldIter, unsigned nSh
     }
     cputsxy(textLine1X + 7, textLine1Y, ": ");
     gotoxy(textLine1X + 9, textLine1Y);
-    cprintf("%hi", nShips);
+    cprintf("%u", nShips);
     cputsxy(textLine2X, textLine2Y, "ships arrived!");
     sleep(3);
 }
@@ -345,7 +363,7 @@ void simulateFight(world **galaxy, char **allNames, unsigned world, unsigned att
     cprintf("Attacker: %d", attackerShips);
     gotoxy(textLine2X, textLine2Y);
     textcolor(playerColors[galaxy[world]->owner]);
-    cprintf("Defender: %d", galaxy[world]->ships);
+    cprintf("Defender: %u", galaxy[world]->ships);
     sleep(1);
 
     // Simulate attack and give out state of battle.
@@ -387,7 +405,7 @@ void simulateFight(world **galaxy, char **allNames, unsigned world, unsigned att
         cprintf("Attacker: %d", attackerShips);
         gotoxy(textLine2X, textLine2Y);
         textcolor(playerColors[galaxy[world]->owner]);
-        cprintf("Defender: %d", galaxy[world]->ships);
+        cprintf("Defender: %u", galaxy[world]->ships);
         sleep(1);
     }
 
@@ -425,7 +443,7 @@ void supernova(unsigned world, unsigned numShips, unsigned player, char **allNam
     textcolor(playerColors[player]);
     cputs(allNames[player]);
     textcolor(textColor);
-    cprintf(" lost %d ships", numShips);
+    cprintf(" lost %u ships", numShips);
     cgetc();
     clearTextIOField();
 }

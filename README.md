@@ -51,7 +51,13 @@ make
 
 ## run instructions
 ```bash
-# Depending on vice installation, choose emulator run commands like:
+# macOS setup: brew install cc65 vice
+# Compile and start the game in VICE
+cd GalacticEmpire
+make test
+
+# Or start the executable directly, depending on the vice installation:
+x64sc -autostart GalacticEmpire.c64
 vice-jz.x64 GalacticEmpire.c64
 x64dtv GalacticEmpire.c64
 ```
