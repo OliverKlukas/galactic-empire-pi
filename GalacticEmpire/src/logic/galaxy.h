@@ -13,6 +13,11 @@
 unsigned char calcDistance(unsigned char worldA, unsigned char worldB);
 
 /**
+ * Places all worlds on random locations that fit the shape.
+ */
+void placeWorlds(unsigned char shape);
+
+/**
  * Generates a playable initial galaxy.
  */
 void generateGalaxy();

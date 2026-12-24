@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <conio.h>
@@ -101,25 +102,28 @@ unsigned char awardCeremony() {
 void initGameInputs() {
     unsigned char i;
 
-    numPlayers = askNumber("How many players [1-5]? ", 1, 5, "");
+    numPlayers = askNumber("How many players [1-5]? ", 1, 5, NULL);
     for (i = 0; i < numPlayers; i++) {
         getPlayerName(i, nameStorage[i]);
         playerNames[i + 1] = nameStorage[i];
     }
-    numWorlds = askNumber("How many worlds [10-40]? ", 10, 40, "");
-    galaxyShape = askNumber("Which galaxy shape [1-5]? ", 1, 5,
-                            "1 spiral\r\n2 clusters\r\n3 ring\r\n4 scattered\r\n5 surprise me");
-    totalYears = askNumber("How many years in the game [10-99]? ", 10, 99, "");
+    numWorlds = askNumber("How many worlds [10-40]? ", 10, 40, NULL);
+
+    // Seed with the timing of the key presses: free running CIA timer and jiffy clock.
+    srand(PEEKW(0xDC04) ^ ((unsigned) PEEK(0xA2) << 8));
+
+    galaxyShape = askNumber("Which galaxy shape [1-5]? ", 1, 5, showShapes);
+    totalYears = askNumber("How many years in the game [10-99]? ", 10, 99, NULL);
     defensiveShips = askYesNo("Do neutral worlds have defense [y/n]? ");
     events = askYesNo("Should special events occur [y/n]? ");
 
     // Small galaxies have less space for warlords.
     if (numWorlds < 20) {
-        numWarlords = askNumber("How many warlords [0-1]? ", 0, 1, "");
+        numWarlords = askNumber("How many warlords [0-1]? ", 0, 1, NULL);
     } else if (numWorlds < 30) {
-        numWarlords = askNumber("How many warlords [0-2]? ", 0, 2, "");
+        numWarlords = askNumber("How many warlords [0-2]? ", 0, 2, NULL);
     } else {
-        numWarlords = askNumber("How many warlords [0-3]? ", 0, 3, "");
+        numWarlords = askNumber("How many warlords [0-3]? ", 0, 3, NULL);
     }
     initWarlords(numWarlords > 0 && askYesNo("Are they active from the start [y/n]? "));
 }
@@ -337,9 +341,6 @@ unsigned char game() {
     // Handle initial questions.
     initGameInputs();
     stopMusic();
-
-    // Seed with the timing of the key presses: free running CIA timer and jiffy clock.
-    srand(PEEKW(0xDC04) ^ ((unsigned) PEEK(0xA2) << 8));
 
     // Initialize everything that shouldn't be changed on the map.
     initGameGraphics();

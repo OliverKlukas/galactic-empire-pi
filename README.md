@@ -5,6 +5,7 @@ Reverse engineered implementation of Galactic Empire for C64. Implemented in C a
 ![galactic_empire](https://user-images.githubusercontent.com/39443615/147767990-e4d528eb-bad2-4c0d-bbca-c972ca7e1685.gif)
 
 ![title](docs/title.png)
+![galaxy shapes](docs/shapes.png)
 ![map](docs/map.png)
 ![battle](docs/battle.png)
 
@@ -92,6 +93,6 @@ x64dtv GalacticEmpire.c64
 - special worlds: factory, fortress and wormhole
 - 0-3 pirate warlords that expand and attack, F1 turns them on or off during a turn
 - optional random events such as ion storms, plagues, rebellions, pirate raids and supernovas
-- F3 turns the sound on or off
+- F3 turns the sound on or off, F5 explains the special worlds during a turn
 - the rules are explained before every game
 - utilize the enter key to navigate

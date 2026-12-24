@@ -26,6 +26,8 @@ static const signed char sine[32] = {
 static unsigned char occupied[400];
 static unsigned char clusterX[8];
 static unsigned char clusterY[8];
+static unsigned char spiralRotation;
+static unsigned char spiralMirrored;
 
 
 /*****************************************************************************/
@@ -82,17 +84,29 @@ static void placeWorld(unsigned char index, unsigned char shape) {
             i = index % (numPlayers + 3);
             x = clusterX[i] + rand() % 5 - 2;
             y = clusterY[i] + rand() % 5 - 2;
-        } else {
-            if (shape == SHAPE_RING) {
-                angle = rand() & 31;
-                radius = 6 + rand() % 3;
-            } else {
-                i = rand() % 24;
-                angle = i + ((rand() & 1) << 4);
-                radius = 1 + i / 3;
-            }
-            x = 10 + radius * sine[angle & 31] / 64 + rand() % 3 - 1;
+        } else if (shape == SHAPE_RING) {
+            angle = rand() & 31;
+            radius = 6 + rand() % 3;
+            x = 10 + radius * sine[angle] / 64 + rand() % 3 - 1;
             y = 10 + radius * sine[(angle + 8) & 31] / 64 + rand() % 3 - 1;
+        } else {
+            // Two arms that turn outwards, more worlds are placed on the outer part.
+            i = rand() % 26;
+            angle = rand() % 26;
+            if (angle > i) {
+                i = angle;
+            }
+            radius = 8 + i;
+            angle = i + spiralRotation + ((rand() & 1) << 4);
+            x = 9 + ((radius * sine[angle & 31] + 160) >> 8);
+            y = 9 + ((radius * sine[(angle + 8) & 31] + 160) >> 8);
+            if (spiralMirrored) {
+                x = 19 - x;
+            }
+            if (attempts > 20) {
+                x += rand() % 3 - 1;
+                y += rand() % 3 - 1;
+            }
         }
         location = y * 20 + x;
 
@@ -103,6 +117,28 @@ static void placeWorld(unsigned char index, unsigned char shape) {
     occupied[location] = 1;
     galaxy[index].x = x;
     galaxy[index].y = y;
+}
+
+/**
+ * Places all worlds on random locations that fit the shape.
+ *
+ * @param shape - Shape of the galaxy.
+ */
+void placeWorlds(unsigned char shape) {
+    unsigned char i;
+
+    // Release locations of a previously generated galaxy.
+    memset(occupied, 0, sizeof(occupied));
+
+    for (i = 0; i < 8; i++) {
+        clusterX[i] = 3 + rand() % 14;
+        clusterY[i] = 3 + rand() % 14;
+    }
+    spiralRotation = rand() & 31;
+    spiralMirrored = rand() & 1;
+    for (i = 0; i < numWorlds; i++) {
+        placeWorld(i, shape);
+    }
 }
 
 /**
@@ -154,17 +190,11 @@ void generateGalaxy() {
     unsigned mostProduction = 0;
     unsigned bonus;
 
-    // Release locations of a previously generated galaxy.
-    memset(occupied, 0, sizeof(occupied));
     memset(galaxy, 0, sizeof(galaxy));
     memset(nearbyProduction, 0, sizeof(nearbyProduction));
 
-    for (i = 0; i < 8; i++) {
-        clusterX[i] = 3 + rand() % 14;
-        clusterY[i] = 3 + rand() % 14;
-    }
+    placeWorlds(shape);
     for (i = 0; i < numWorlds; i++) {
-        placeWorld(i, shape);
         galaxy[i].prod = rand() % MAX_PRODUCTION;
     }
 

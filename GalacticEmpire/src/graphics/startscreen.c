@@ -132,7 +132,8 @@ void showRules() {
           "Warlords fight each other as well, and\r\n"
           "they can win the game!\r\n\r\n"
           "  F1  warlords on or off, in your turn\r\n"
-          "  F3  sound on or off\r\n\r\n"
+          "  F3  sound on or off\r\n"
+          "  F5  explain special worlds\r\n\r\n"
           "While they are off, their worlds are\r\n"
           "neutral. Turn them on again and they\r\n"
           "get back what nobody has conquered.");

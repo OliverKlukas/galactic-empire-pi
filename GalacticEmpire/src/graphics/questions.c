@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <conio.h>
 #include <ctype.h>
 #include "graphics.h"
@@ -38,10 +39,10 @@ static void warn(char *warning) {
  * @param question - Question that is shown.
  * @param min - Smallest number allowed.
  * @param max - Largest number allowed, up to 99.
- * @param help - Further explanation or an empty string.
+ * @param help - Function that shows further help or NULL.
  * @return - Returns the number.
  */
-unsigned askNumber(char *question, unsigned min, unsigned max, char *help) {
+unsigned askNumber(char *question, unsigned min, unsigned max, void (*help)()) {
     unsigned number = 0;
     unsigned char numDigits = 0;
     unsigned char maxDigits = max > 9 ? 2 : 1;
@@ -50,7 +51,9 @@ unsigned askNumber(char *question, unsigned min, unsigned max, char *help) {
 
     startQuestion(question);
     x = wherex();
-    cputsxy(0, 4, help);
+    if (help != NULL) {
+        help();
+    }
 
     // Retrieve digits till enter is hit.
     while (1) {
@@ -86,27 +89,23 @@ unsigned askNumber(char *question, unsigned min, unsigned max, char *help) {
  * @return - Returns 1 for yes and 0 for no.
  */
 unsigned char askYesNo(char *question) {
-    unsigned char x, y;
+    unsigned char x;
     char input;
     char answer = 0;
 
-    if (*question) {
-        startQuestion(question);
-    }
-    showCursor(1);
+    startQuestion(question);
     x = wherex();
-    y = wherey();
 
     // Retrieve answer till enter is hit.
     while (1) {
-        gotoxy(answer ? x + 1 : x, y);
+        gotoxy(answer ? x + 1 : x, 0);
         input = getKey();
         playSound(SOUND_KEY);
         if (input == 'y' || input == 'n') {
-            cputcxy(x, y, input);
+            cputcxy(x, 0, input);
             answer = input;
         } else if (input == CH_DEL) {
-            cclearxy(x, y, 1);
+            cclearxy(x, 0, 1);
             answer = 0;
         } else if (input == CH_ENTER && answer) {
             break;

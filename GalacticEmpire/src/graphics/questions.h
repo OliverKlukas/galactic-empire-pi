@@ -4,7 +4,7 @@
 /**
  * Asks for a number.
  */
-unsigned askNumber(char *question, unsigned min, unsigned max, char *help);
+unsigned askNumber(char *question, unsigned min, unsigned max, void (*help)());
 
 /**
  * Asks a yes or no question.

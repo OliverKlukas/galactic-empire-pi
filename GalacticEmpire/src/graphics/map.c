@@ -3,6 +3,7 @@
 #include <conio.h>
 #include "graphics.h"
 #include "../main.h"
+#include "../logic/galaxy.h"
 #include "map.h"
 
 
@@ -30,6 +31,42 @@ void updateMap() {
     for (i = 0; i < numWorlds; i++) {
         placeChar(galaxy[i].x, galaxy[i].y, CHAR_WORLD + i, playerColors[visibleOwner(i)]);
     }
+}
+
+/**
+ * Shows a small example of each galaxy shape.
+ *
+ * <p>Every character shows 2x2 fields of the map. All worlds are used, as few of them hide the shape.
+ */
+void showShapes() {
+    static char *names[4] = {"spiral", "clusters", "ring", "scattered"};
+    unsigned char shape, i, x, y, left;
+    unsigned char *target;
+    unsigned selectedWorlds = numWorlds;
+
+    numWorlds = MAX_WORLDS;
+    for (shape = SHAPE_SPIRAL; shape <= SHAPE_SCATTERED; shape++) {
+        left = shape * 10 - 10;
+        cputcxy(left + 4, 3, '0' + shape);
+        for (y = 5; y < 14; y++) {
+            for (x = 0; x < 9; x++) {
+                placeChar(left + x, y, CHAR_SPACE, COLOR_GRAY1);
+            }
+        }
+        placeWorlds(shape);
+        for (i = 0; i < numWorlds; i++) {
+            x = galaxy[i].x - 1;
+            y = galaxy[i].y - 1;
+            target = SCREEN + (5 + y / 2) * 40 + left + x / 2;
+            if (*target == CHAR_SPACE) {
+                placeChar(left + x / 2, 5 + y / 2, CHAR_BLOCK, playerColors[shape]);
+            }
+            *target |= 8 >> ((y & 1) * 2 + (x & 1));
+        }
+        cputsxy(left, 15, names[shape - 1]);
+    }
+    numWorlds = selectedWorlds;
+    cputsxy(0, 18, "5 surprise me with one of these");
 }
 
 /**

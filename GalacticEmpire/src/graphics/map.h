@@ -12,6 +12,11 @@ unsigned char visibleOwner(unsigned char index);
 void updateMap();
 
 /**
+ * Shows a small example of each galaxy shape.
+ */
+void showShapes();
+
+/**
  * Clears the map completely of entries.
  */
 void clearMap();

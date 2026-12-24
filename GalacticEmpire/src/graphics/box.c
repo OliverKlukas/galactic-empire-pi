@@ -3,7 +3,6 @@
 #include <ctype.h>
 #include "graphics.h"
 #include "map.h"
-#include "questions.h"
 #include "../main.h"
 #include "../logic/warlord.h"
 #include "../utils/input.h"
@@ -97,6 +96,31 @@ int convertPlanetLetterToNumberIndex(char planetLetter) {
 }
 
 /**
+ * Explains the special worlds until a key is pressed.
+ */
+static void showLegend() {
+    unsigned char i;
+    showText("  Factory: +ships", "  Fortress: safer", "  Wormhole: faster");
+    for (i = FACTORY; i <= WORMHOLE; i++) {
+        placeChar(TEXT_X, TEXT_Y + i - 1, CHAR_SPECIAL + i, COLOR_WHITE);
+    }
+    getKey();
+}
+
+/**
+ * Shows a question to a player.
+ */
+static void showPrompt(unsigned char player, char *question) {
+    showText("Admiral ", question, ">         F5: help");
+    gotoxy(TEXT_X + 8, TEXT_Y);
+    textcolor(playerColors[player]);
+    cputs(playerNames[player]);
+    textcolor(textColor);
+    cputc(':');
+    showCursor(1);
+}
+
+/**
  * Asks a player and reads the answer into inputText.
  *
  * @param player - Current active player.
@@ -109,14 +133,7 @@ static int readAnswer(unsigned char player, char *question, unsigned char maxCha
     int result = 0;
     char input;
 
-    showText("Admiral ", question, ">");
-    gotoxy(TEXT_X + 8, TEXT_Y);
-    textcolor(playerColors[player]);
-    cputs(playerNames[player]);
-    textcolor(textColor);
-    cputc(':');
-    showCursor(1);
-
+    showPrompt(player, question);
     while (1) {
         gotoxy(TEXT_X + 2 + numChars, TEXT_Y + 2);
         input = getKey();
@@ -129,6 +146,11 @@ static int readAnswer(unsigned char player, char *question, unsigned char maxCha
         } else if (input == CH_F1) {
             result = INPUT_WARLORDS;
             break;
+        } else if (input == CH_F5) {
+            showCursor(0);
+            showLegend();
+            showPrompt(player, question);
+            numChars = 0;
         } else if (input == CH_DEL && numChars > 0) {
             numChars--;
             cputcxy(TEXT_X + 2 + numChars, TEXT_Y + 2, ' ');
@@ -405,13 +427,33 @@ void simulateFight(unsigned char index, unsigned char attacker, unsigned numShip
 /**
 * Asks for acceptance of map.
  *
+ * <p>A number selects another galaxy shape.
+ *
  * @return - Returns 0 for not accepting and 1 for acceptance.
 */
 unsigned char mapAcceptance() {
-    unsigned char answer;
-    showText("Would you like a", "different map?", "");
-    gotoxy(TEXT_X + 15, TEXT_Y + 1);
-    answer = askYesNo("");
+    char input;
+    char answer = 0;
+
+    showText("Would you like a", "different map?", "1-5: other shape");
+    showCursor(1);
+    do {
+        gotoxy(TEXT_X + (answer ? 16 : 15), TEXT_Y + 1);
+        input = getKey();
+        playSound(SOUND_KEY);
+        if (input == 'y' || input == 'n') {
+            cputcxy(TEXT_X + 15, TEXT_Y + 1, input);
+            answer = input;
+        } else if (input == CH_DEL) {
+            cputcxy(TEXT_X + 15, TEXT_Y + 1, ' ');
+            answer = 0;
+        } else if (input >= '1' && input <= '5') {
+            galaxyShape = input - '0';
+            answer = 'y';
+            break;
+        }
+    } while (input != CH_ENTER || !answer);
+    showCursor(0);
     clearTextIOField();
-    return !answer;
+    return answer == 'n';
 }
